@@ -10,6 +10,8 @@ import {
   X2MainVideoView,
 } from "@reactor-models/x2";
 import type { DirectedScore } from "../lib/director/types";
+import type { CameraStats } from "../lib/camera/frameIngest";
+import { acquireGlassesCamera } from "../lib/camera/raybanBridge";
 import { acquireLaptopCamera, type CameraHandle } from "../lib/reactor/camera";
 import { buildPhase1ContinuityPrompt } from "../lib/reactor/continuityPrompt";
 import {
@@ -62,6 +64,10 @@ export function LiveStage() {
   const [commandError, setCommandError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
+  const [cameraSource, setCameraSource] = useState<"laptop" | "glasses" | "off">(
+    "off",
+  );
+  const [cameraStats, setCameraStats] = useState<CameraStats | null>(null);
   const [published, setPublished] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [outputSize, setOutputSize] = useState<string | null>(null);
@@ -76,6 +82,7 @@ export function LiveStage() {
 
   const cameraRef = useRef<CameraHandle | null>(null);
   const previewRef = useRef<HTMLVideoElement | null>(null);
+  const glassesCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastSentRef = useRef<string | null>(null);
   const backlogArmedRef = useRef(false);
   const publishRef = useRef(publish);
@@ -163,6 +170,26 @@ export function LiveStage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (cameraSource !== "glasses") return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch("/api/camera/stats");
+        const body = (await res.json()) as CameraStats;
+        if (!cancelled && res.ok) setCameraStats(body);
+      } catch {
+        // Ingest server may still be starting.
+      }
+    };
+    void poll();
+    const id = window.setInterval(() => void poll(), 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [cameraSource]);
+
   function attachPreview(stream: MediaStream) {
     const el = previewRef.current;
     if (!el) return;
@@ -201,14 +228,35 @@ export function LiveStage() {
     setCameraError(null);
     setBusy("camera");
     try {
+      await stopCamera();
       const handle = await acquireLaptopCamera();
       cameraRef.current = handle;
+      setCameraSource("laptop");
       setCameraOn(true);
       attachPreview(handle.stream);
     } catch (e) {
       setCameraError(
         e instanceof Error ? e.message : "Camera permission denied",
       );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function enableGlasses() {
+    setCameraError(null);
+    setBusy("glasses");
+    try {
+      await stopCamera();
+      const canvas = glassesCanvasRef.current;
+      if (!canvas) throw new Error("Glasses canvas is not mounted");
+      const handle = acquireGlassesCamera(canvas);
+      cameraRef.current = handle;
+      setCameraSource("glasses");
+      setCameraOn(true);
+      attachPreview(handle.stream);
+    } catch (e) {
+      setCameraError(e instanceof Error ? e.message : "Glasses ingest failed");
     } finally {
       setBusy(null);
     }
@@ -226,7 +274,9 @@ export function LiveStage() {
     cameraRef.current = null;
     if (previewRef.current) previewRef.current.srcObject = null;
     setCameraOn(false);
+    setCameraSource("off");
     setPublished(false);
+    setCameraStats(null);
   }
 
   async function handleTransform() {
@@ -361,7 +411,7 @@ export function LiveStage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-            Phase 1–5 · score-driven X2
+            Phase 1–6 · glasses bridge
           </p>
           <h1 className="mt-1 text-2xl font-medium tracking-tight">
             Generative Reality Engine
@@ -450,20 +500,37 @@ export function LiveStage() {
         <figure className="overflow-hidden rounded-lg border border-line bg-surface">
           <figcaption className="flex items-center justify-between border-b border-line px-4 py-2 font-mono text-xs uppercase tracking-wider text-muted">
             <span>Source</span>
-            <span>{cameraOn ? (published ? "published" : "local") : "off"}</span>
+            <span>
+              {cameraSource === "off"
+                ? "off"
+                : `${cameraSource}${published ? " · published" : ""}`}
+            </span>
           </figcaption>
           <div className="relative aspect-video bg-bg">
+            <canvas
+              ref={glassesCanvasRef}
+              className={`h-full w-full object-cover ${cameraSource === "glasses" ? "" : "hidden"}`}
+            />
             <video
               ref={previewRef}
-              className="h-full w-full object-cover"
+              className={`h-full w-full object-cover ${cameraSource === "laptop" ? "" : "hidden"}`}
               playsInline
               muted
               autoPlay
             />
-            {!cameraOn && (
+            {cameraSource === "off" && (
               <div className="absolute inset-0 flex items-center justify-center bg-bg/90 p-6 text-center text-sm text-muted">
-                Enable the laptop camera. Ray-Ban replaces this in Phase 6.
+                Enable the laptop camera, or Enable glasses once the phone is
+                sending to ws://THIS_MAC:3001/camera?role=phone
               </div>
+            )}
+            {cameraSource === "glasses" && cameraStats && (
+              <p className="absolute bottom-2 left-2 font-mono text-[10px] text-ink/80">
+                {cameraStats.phoneConnected ? "phone up" : "waiting for phone"} ·{" "}
+                {cameraStats.fps.toFixed(1)} fps · {cameraStats.width ?? "—"}×
+                {cameraStats.height ?? "—"} · drop {cameraStats.framesDropped} ·
+                skip {cameraStats.framesSkipped}
+              </p>
             )}
           </div>
         </figure>
@@ -516,15 +583,25 @@ export function LiveStage() {
 
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium">Session</p>
-          {!cameraOn ? (
-            <button
-              type="button"
-              className={`${buttonClass} w-full bg-surface-2 hover:bg-line`}
-              onClick={() => void enableCamera()}
-              disabled={busy !== null}
-            >
-              {busy === "camera" ? "Requesting…" : "Enable camera"}
-            </button>
+          {cameraSource === "off" ? (
+            <>
+              <button
+                type="button"
+                className={`${buttonClass} w-full bg-surface-2 hover:bg-line`}
+                onClick={() => void enableCamera()}
+                disabled={busy !== null}
+              >
+                {busy === "camera" ? "Requesting…" : "Enable laptop camera"}
+              </button>
+              <button
+                type="button"
+                className={`${buttonClass} w-full bg-accent text-accent-fg hover:opacity-90`}
+                onClick={() => void enableGlasses()}
+                disabled={busy !== null}
+              >
+                {busy === "glasses" ? "Connecting…" : "Enable glasses"}
+              </button>
+            </>
           ) : (
             <button
               type="button"
@@ -532,7 +609,7 @@ export function LiveStage() {
               onClick={() => void stopCamera()}
               disabled={busy !== null}
             >
-              Stop camera
+              Stop {cameraSource === "glasses" ? "glasses" : "camera"}
             </button>
           )}
           <button

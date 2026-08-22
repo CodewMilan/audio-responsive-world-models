@@ -1,6 +1,6 @@
 /**
- * Laptop webcam acquisition for Phase 1.
- * Phase 6 replaces this with the Ray-Ban DAT → WebSocket track.
+ * Laptop webcam acquisition. Phase 6 adds Ray-Ban DAT → WebSocket as
+ * a second source; both publish the same X2 `source` slot.
  *
  * contentHint = "detail" holds resolution steady and lets the browser
  * adapt framerate instead. A mid-session resolution change can crash X2.
