@@ -1,4 +1,3 @@
-import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
   CAMERA_WS_PATH,
@@ -18,23 +17,16 @@ export function startCameraBridge(port = CAMERA_WS_PORT): { port: number } {
   }
   g.__cameraBridgeStarted = true;
 
-  const httpServer = createServer((req, res) => {
-    if (req.url === "/stats" || req.url === "/camera/stats") {
-      res.writeHead(200, {
-        "content-type": "application/json",
-        "access-control-allow-origin": "*",
-      });
-      res.end(JSON.stringify(hub.stats()));
-      return;
-    }
-    res.writeHead(404);
-    res.end("not found");
+  const wss = new WebSocketServer({
+    port,
+    host: "0.0.0.0",
+    path: CAMERA_WS_PATH,
   });
 
-  const wss = new WebSocketServer({ server: httpServer, path: CAMERA_WS_PATH });
-
   wss.on("connection", (socket, req) => {
-    const role = new URL(req.url ?? "/", "http://localhost").searchParams.get("role");
+    const role = new URL(req.url ?? "/", "http://localhost").searchParams.get(
+      "role",
+    );
     if (role === "viewer") {
       attachViewer(socket);
     } else {
@@ -42,10 +34,18 @@ export function startCameraBridge(port = CAMERA_WS_PORT): { port: number } {
     }
   });
 
-  httpServer.listen(port, "0.0.0.0", () => {
+  wss.on("listening", () => {
     console.info(
       `[camera] WebSocket ingest on ws://0.0.0.0:${port}${CAMERA_WS_PATH}  (phone: ?role=phone)`,
     );
+  });
+
+  wss.on("error", (err) => {
+    if ("code" in err && err.code === "EADDRINUSE") {
+      console.warn(`[camera] port ${port} already in use — keeping existing ingest`);
+      return;
+    }
+    console.error("[camera] WebSocket server error", err);
   });
 
   return { port };
@@ -55,7 +55,10 @@ function attachPhone(socket: WebSocket): void {
   hub.phoneConnected = true;
   socket.on("message", (data, isBinary) => {
     if (!isBinary) return;
-    const bytes = data instanceof Buffer ? new Uint8Array(data) : new Uint8Array(data as ArrayBuffer);
+    const bytes =
+      data instanceof Buffer
+        ? new Uint8Array(data)
+        : new Uint8Array(data as ArrayBuffer);
     hub.push(bytes);
   });
   socket.on("close", () => {
