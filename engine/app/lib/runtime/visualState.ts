@@ -1,7 +1,16 @@
 import type { ScoreEvent, TransformationScore } from "../director/types";
+import { clamp01, easeOutPeak, lerp, peakEase, smoothstep } from "./easing";
 
 export const DEFAULT_LOOKAHEAD_MS = 6500;
 export const INTENSITY_QUANTUM = 0.08;
+export const PEAK_HOLD_SEC = 2;
+
+export type VisualPhase =
+  | "hold"
+  | "approach"
+  | "peak-prep"
+  | "peak"
+  | "release";
 
 export type VisualState = {
   style: string;
@@ -16,20 +25,13 @@ export type VisualState = {
   persistentRules: string[];
   approaching: ScoreEvent | null;
   lastEvent: ScoreEvent | null;
+  phase: VisualPhase;
+  rampProgress: number;
 };
-
-function clamp01(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(1, Math.max(0, value));
-}
 
 export function quantizeUnit(value: number, quantum = INTENSITY_QUANTUM): number {
   if (quantum <= 0) return clamp01(value);
   return clamp01(Math.round(clamp01(value) / quantum) * quantum);
-}
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * clamp01(t);
 }
 
 function eventKnob(event: ScoreEvent, key: keyof ScoreEvent, fallback: number): number {
@@ -41,7 +43,7 @@ function toPartialState(
   event: ScoreEvent,
   identity: TransformationScore["visualIdentity"],
   rules: string[],
-): Omit<VisualState, "approaching" | "lastEvent"> {
+): Omit<VisualState, "approaching" | "lastEvent" | "phase" | "rampProgress"> {
   const intensity = clamp01(event.targetIntensity);
   return {
     style: identity.style,
@@ -57,20 +59,49 @@ function toPartialState(
   };
 }
 
+function previousHoldEnd(event: ScoreEvent): number {
+  return event.type === "peak" ? event.time + PEAK_HOLD_SEC : event.time;
+}
+
 export function rampWindow(
   previousTime: number,
   eventTime: number,
   lookaheadSec: number,
+  previousType?: ScoreEvent["type"],
 ): { start: number; end: number } {
+  const hold = previousType === "peak" ? PEAK_HOLD_SEC : 0;
   return {
-    start: Math.max(previousTime, eventTime - lookaheadSec),
+    start: Math.max(previousTime + hold, eventTime - lookaheadSec),
     end: eventTime,
   };
+}
+
+export function easeForEvent(type: ScoreEvent["type"], linear: number): number {
+  if (type === "peak") return peakEase(linear);
+  if (type === "release" || type === "energy-drop") return easeOutPeak(linear);
+  return smoothstep(linear);
+}
+
+function phaseFor(
+  to: ScoreEvent,
+  from: ScoreEvent,
+  progress: number,
+  approaching: ScoreEvent | null,
+): VisualPhase {
+  if (approaching?.type === "peak") {
+    return progress >= 0.85 ? "peak-prep" : "approach";
+  }
+  if (to.type === "peak" && progress >= 1) return "peak";
+  if (to.type === "release" || to.type === "energy-drop") return "release";
+  if (approaching) return "approach";
+  if (from.type === "peak") return "peak";
+  return "hold";
 }
 
 /**
  * Visual state at song time `t`. Transitions begin `lookaheadSec` before
  * each event so X2's delayed generation lands on the musical moment.
+ * Peaks ease in and hold so the hit does not immediately decay.
  */
 export function visualStateAt(
   score: TransformationScore,
@@ -92,6 +123,8 @@ export function visualStateAt(
       ),
       approaching: null,
       lastEvent: null,
+      phase: "hold",
+      rampProgress: 1,
     };
   }
 
@@ -100,17 +133,21 @@ export function visualStateAt(
   for (let i = 1; i < events.length; i++) {
     const event = events[i]!;
     const prev = events[i - 1]!;
-    if (t + 1e-9 >= event.time - lookaheadSec) {
+    const holdEnd = previousHoldEnd(prev);
+    const start = Math.max(holdEnd, event.time - lookaheadSec);
+    if (t + 1e-9 >= start) {
       from = prev;
       to = event;
     }
   }
 
-  const { start, end } = rampWindow(from.time, to.time, lookaheadSec);
+  const { start, end } = rampWindow(from.time, to.time, lookaheadSec, from.type);
   const span = Math.max(end - start, 1e-6);
-  const progress = to === from ? 1 : clamp01((t - start) / span);
+  const linear = to === from ? 1 : clamp01((t - start) / span);
+  const progress = to === from ? 1 : easeForEvent(to.type, linear);
   const a = toPartialState(from, identity, rules);
   const b = toPartialState(to, identity, rules);
+  const approaching = progress < 1 && to !== from ? to : null;
 
   return {
     style: identity.style,
@@ -127,8 +164,10 @@ export function visualStateAt(
     ),
     motionEnergy: lerp(a.motionEnergy, b.motionEnergy, progress),
     persistentRules: rules,
-    approaching: progress < 1 && to !== from ? to : null,
+    approaching,
     lastEvent: progress >= 1 ? to : from,
+    phase: phaseFor(to, from, linear, approaching),
+    rampProgress: linear,
   };
 }
 

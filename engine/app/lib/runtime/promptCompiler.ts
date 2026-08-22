@@ -1,15 +1,27 @@
+import { sourceAnchorBlock } from "../reactor/sourceAnchor";
 import { X2_PROMPT_MAX_CHARS, clampPrompt } from "../reactor/x2Policy";
 import { quantizeUnit, type VisualState } from "./visualState";
 
-function intensityWord(intensity: number): string {
-  if (intensity >= 0.9) return "approaching a musical peak";
-  if (intensity >= 0.7) return "building toward a peak";
-  if (intensity >= 0.45) return "deepening the established transformation";
+function intensityWord(state: VisualState): string {
+  if (state.phase === "peak" || state.intensity >= 0.98) {
+    return "at the musical peak — hold maximum transformation";
+  }
+  if (state.phase === "peak-prep" || state.intensity >= 0.9) {
+    return "final peak preparation";
+  }
+  if (state.intensity >= 0.7) return "building toward a peak";
+  if (state.intensity >= 0.45) return "deepening the established transformation";
   return "holding a light transformation";
 }
 
 function deltaSentence(state: VisualState): string {
   const event = state.approaching;
+  if (state.phase === "peak") {
+    return "Hold the peak look; do not decay or invent a new scene.";
+  }
+  if (event?.type === "peak" && state.phase === "peak-prep") {
+    return "Commit to the peak: maximum luminous environmental detail, atmospheric color, reflective materials, and motion energy.";
+  }
   if (event?.type === "peak") {
     return "Increase luminous environmental detail, atmospheric color, reflective materials, and motion energy as the music reaches its peak.";
   }
@@ -33,14 +45,7 @@ export function compilePrompt(state: VisualState): string {
   const material = quantizeUnit(state.materialTransformation);
   const motion = quantizeUnit(state.motionEnergy);
 
-  const invariants = [
-    "This is a continuous live video stream.",
-    "Preserve the current camera viewpoint and motion, major subjects, broad composition, and spatial relationships.",
-    "Maintain continuity with the previous generated state.",
-    "Do not abruptly replace the environment or invent a new scene.",
-    "The source camera is the world reference.",
-    ...state.persistentRules.slice(0, 4),
-  ].join(" ");
+  const invariants = sourceAnchorBlock(state.persistentRules.slice(0, 4));
 
   const current = [
     `Current look: ${state.style}; palette ${state.palette}.`,
@@ -49,12 +54,10 @@ export function compilePrompt(state: VisualState): string {
   ].join(" ");
 
   const target = state.approaching
-    ? `Target at ${state.approaching.time.toFixed(2)}s: ${state.approaching.type} at intensity ${state.approaching.targetIntensity.toFixed(2)}. ${intensityWord(state.approaching.targetIntensity)}.`
-    : `Hold the current transformation. ${intensityWord(intensity)}. Same reality, increasingly transformed.`;
+    ? `Target at ${state.approaching.time.toFixed(2)}s: ${state.approaching.type} at intensity ${state.approaching.targetIntensity.toFixed(2)}. ${intensityWord(state)}.`
+    : `Hold the current transformation. ${intensityWord(state)}. Same reality, increasingly transformed.`;
 
-  return clampPrompt(
-    [invariants, current, deltaSentence(state), target].join(" "),
-  );
+  return clampPrompt([invariants, current, deltaSentence(state), target].join(" "));
 }
 
 export function assertCompiledPrompt(prompt: string): string {

@@ -24,9 +24,9 @@ import {
   publishLiveSource,
   unpublishLiveSource,
 } from "../lib/reactor/x2Session";
+import { LatencyTelemetry, type LatencySnapshot } from "../lib/runtime/latency";
 import { MusicClock } from "../lib/runtime/musicClock";
 import { PromptScheduler } from "../lib/runtime/promptScheduler";
-import { DEFAULT_LOOKAHEAD_MS } from "../lib/runtime/visualState";
 import { SongPanel } from "./SongPanel";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -79,6 +79,9 @@ export function LiveStage() {
   const [playing, setPlaying] = useState(false);
   const [songTime, setSongTime] = useState(0);
   const [runtimeNote, setRuntimeNote] = useState("Direct a song, then play the score.");
+  const [latency, setLatency] = useState<LatencySnapshot>(() =>
+    new LatencyTelemetry().snapshot(),
+  );
 
   const cameraRef = useRef<CameraHandle | null>(null);
   const previewRef = useRef<HTMLVideoElement | null>(null);
@@ -90,6 +93,7 @@ export function LiveStage() {
   const setPromptRef = useRef(setPrompt);
   const clockRef = useRef(new MusicClock());
   const schedulerRef = useRef<PromptScheduler | null>(null);
+  const telemetryRef = useRef(new LatencyTelemetry());
   const playingRef = useRef(false);
   publishRef.current = publish;
   setKeepBacklogRef.current = setKeepBacklog;
@@ -105,9 +109,17 @@ export function LiveStage() {
     setCommandError(`${m.command} rejected: ${m.reason}`);
   });
 
+  function refreshLatency() {
+    const snap = telemetryRef.current.snapshot();
+    setLatency(snap);
+    schedulerRef.current?.setLookaheadMs(snap.lookaheadMs);
+  }
+
   useX2PromptAccepted((m) => {
     setLastAccepted(m.prompt);
     setCommandError(null);
+    telemetryRef.current.markPromptAccepted();
+    refreshLatency();
     setNote("Prompt accepted — applies on the next block.");
   });
 
@@ -115,6 +127,10 @@ export function LiveStage() {
     setGenerating(true);
     setBlankOutput(false);
     setOutputSize(`${m.width}×${m.height}`);
+    if (telemetryRef.current.snapshot().pending) {
+      telemetryRef.current.markGenerationStarted();
+      refreshLatency();
+    }
     setNote("X2 is generating.");
   });
 
@@ -289,8 +305,10 @@ export function LiveStage() {
     setBusy("prompt");
     setCommandError(null);
     try {
+      telemetryRef.current.markPromptSent();
       await setPrompt({ prompt: next });
       lastSentRef.current = next;
+      refreshLatency();
     } catch (e) {
       setCommandError(e instanceof Error ? e.message : "setPrompt failed");
     } finally {
@@ -325,12 +343,13 @@ export function LiveStage() {
     }
     setDirected(payload.directed);
     setDurationSec(payload.durationSec);
-    schedulerRef.current = new PromptScheduler(payload.directed.score);
+    const lookaheadMs = telemetryRef.current.snapshot().lookaheadMs;
+    schedulerRef.current = new PromptScheduler(payload.directed.score, lookaheadMs);
     const opening = schedulerRef.current.tick(0);
     setPromptDraft(opening.prompt);
     lastSentRef.current = null;
     setRuntimeNote(
-      `Score ready · ${payload.directed.score.events.length} events · lookahead ${DEFAULT_LOOKAHEAD_MS}ms`,
+      `Score ready · ${payload.directed.score.events.length} events · lookahead ${telemetryRef.current.snapshot().lookaheadMs}ms`,
     );
   }
 
@@ -342,8 +361,10 @@ export function LiveStage() {
     if (!shouldSendPrompt(lastSentRef.current, prompt)) return;
     setPromptDraft(prompt);
     try {
+      telemetryRef.current.markPromptSent();
       await setPromptRef.current({ prompt });
       lastSentRef.current = clampPrompt(prompt);
+      refreshLatency();
     } catch (e) {
       setCommandError(e instanceof Error ? e.message : "Scheduled setPrompt failed");
     }
@@ -361,7 +382,9 @@ export function LiveStage() {
     clockRef.current.play();
     playingRef.current = true;
     setPlaying(true);
-    setRuntimeNote("Score playing — prompts fire with 6.5s lookahead.");
+    setRuntimeNote(
+      `Score playing — prompts fire with ${(telemetryRef.current.snapshot().lookaheadMs / 1000).toFixed(1)}s lookahead.`,
+    );
   }
 
   function restartScore() {
@@ -376,6 +399,17 @@ export function LiveStage() {
       void applyScheduledPrompt(opening.prompt);
     }
     setRuntimeNote("Score reset to 0s.");
+  }
+
+  function markPeakLanded() {
+    if (!telemetryRef.current.markDisplayed()) {
+      setNote("Send a prompt first, then mark Peak landed when the chorus hits.");
+      return;
+    }
+    refreshLatency();
+    setNote(
+      `Peak landed — lookahead now ${(telemetryRef.current.snapshot().lookaheadMs / 1000).toFixed(1)}s.`,
+    );
   }
 
   useEffect(() => {
@@ -411,7 +445,7 @@ export function LiveStage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-            Phase 1–6 · glasses bridge
+            Phase 1–7 · live polish
           </p>
           <h1 className="mt-1 text-2xl font-medium tracking-tight">
             Generative Reality Engine
@@ -463,7 +497,7 @@ export function LiveStage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-              Phase 4–5 · compiler + lookahead
+              Phase 7 · lookahead + peaks
             </p>
             <h2 className="mt-1 text-lg font-medium">Score playback</h2>
             <p className="mt-1 text-sm text-muted">{runtimeNote}</p>
@@ -485,14 +519,28 @@ export function LiveStage() {
             >
               Restart
             </button>
+            <button
+              type="button"
+              className={`${buttonClass} border border-line hover:bg-surface-2`}
+              onClick={markPeakLanded}
+              disabled={!latency.pending}
+              title="Click when the visual peak hits the chorus"
+            >
+              Peak landed
+            </button>
           </div>
         </div>
         <p className="mt-4 font-mono text-xs text-muted">
           t={songTime.toFixed(2)}s / {durationSec}s · lookahead{" "}
-          {(DEFAULT_LOOKAHEAD_MS / 1000).toFixed(1)}s
+          {(latency.lookaheadMs / 1000).toFixed(1)}s
           {directed
-            ? ` · next ${directed.score.events.find((e) => e.time > songTime + DEFAULT_LOOKAHEAD_MS / 1000)?.time ?? "—"}s`
+            ? ` · next ${directed.score.events.find((e) => e.time > songTime + latency.lookaheadMs / 1000)?.time ?? "—"}s`
             : ""}
+          {latency.p90Ms !== null
+            ? ` · p90 ${(latency.p90Ms / 1000).toFixed(2)}s`
+            : " · p90 —"}
+          {latency.ackMs !== null ? ` · ack ${latency.ackMs}ms` : ""}
+          {latency.sampleCount > 0 ? ` · n=${latency.sampleCount}` : ""}
         </p>
       </section>
 
@@ -642,6 +690,10 @@ export function LiveStage() {
               <dd className="max-w-[9rem] truncate text-ink">
                 {lastAccepted ? "accepted" : "—"}
               </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt>lookahead</dt>
+              <dd className="text-ink">{(latency.lookaheadMs / 1000).toFixed(1)}s</dd>
             </div>
           </dl>
         </div>

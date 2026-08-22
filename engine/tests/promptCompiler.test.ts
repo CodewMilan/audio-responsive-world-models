@@ -30,5 +30,6 @@ describe("compilePrompt", () => {
     const highI = Number(high.match(/Intensity (\d+\.\d+)/)?.[1]);
     expect(highI).toBeGreaterThan(lowI);
     expect(high).toMatch(/peak/i);
+    expect(high).toMatch(/final peak preparation|maximum luminous/i);
   });
 });

@@ -20,7 +20,7 @@ describe("visualStateAt", () => {
     expect(peak.lastEvent?.type).toBe("peak");
   });
 
-  it("ramps monotonically through the documented sample times", () => {
+  it("eases into the peak (slower start, lands at 1.00)", () => {
     const samples = [35.42, 37, 38.5, 40, 41, 41.92].map((t) =>
       visualStateAt(score, t, 6500).intensity,
     );
@@ -28,7 +28,17 @@ describe("visualStateAt", () => {
       expect(samples[i]!).toBeGreaterThan(samples[i - 1]!);
     }
     expect(samples[0]).toBeCloseTo(0.55, 2);
+    expect(samples[3]).toBeCloseTo(0.84, 1);
     expect(samples[5]).toBeCloseTo(1, 5);
+    expect(visualStateAt(score, 41, 6500).phase).toBe("peak-prep");
+  });
+
+  it("holds the peak look after the hit", () => {
+    const atPeak = visualStateAt(score, 41.92, 6500);
+    const held = visualStateAt(score, 43.5, 6500);
+    expect(atPeak.phase).toBe("peak");
+    expect(held.intensity).toBeCloseTo(1, 5);
+    expect(held.lastEvent?.type).toBe("peak");
   });
 
   it("holds the last event after the song peak", () => {

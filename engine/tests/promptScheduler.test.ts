@@ -49,4 +49,21 @@ describe("PromptScheduler", () => {
     expect(pulse.shouldSend).toBe(false);
     expect(pulse.state.motionEnergy).toBeGreaterThan(0);
   });
+
+  it("marks the peak-prep checkpoint as a send reason", () => {
+    const scheduler = new PromptScheduler(score, 6500);
+    scheduler.tick(35.42, 35_420);
+    const prep = scheduler.tick(41, 41_000);
+    expect(prep.state.phase).toBe("peak-prep");
+    expect(prep.shouldSend).toBe(true);
+    expect(prep.reason).toBe("peak-checkpoint");
+  });
+
+  it("accepts a live lookahead update", () => {
+    const scheduler = new PromptScheduler(score, 6500);
+    scheduler.setLookaheadMs(5000);
+    expect(scheduler.lookaheadMillis).toBe(5000);
+    const start = scheduler.tick(36.92);
+    expect(start.state.approaching?.time).toBe(41.92);
+  });
 });
