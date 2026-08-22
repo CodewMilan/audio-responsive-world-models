@@ -1,6 +1,11 @@
 # Phase 6 — phone → Mac
 
-The glasses → phone DAT path stays as-is. Add a sender on the existing `VideoFrame` callback. Do not screen-record the preview.
+Wired into the existing DAT sample:
+
+`~/StudioProjects/meta-wearables-dat-android/samples/CameraAccess`
+
+If the Mac IP changes, edit `MAC_INGEST_URL` in `CameraViewModel.kt`.
+Current: `ws://172.20.10.4:3001/camera?role=phone`
 
 ## Mac
 
@@ -9,37 +14,13 @@ cd engine
 npm run dev
 ```
 
-`instrumentation.ts` starts a WebSocket ingest on **port 3001**, bound to `0.0.0.0`.
+Look for `[camera] WebSocket ingest on ws://0.0.0.0:3001/camera`.
 
-```text
-ipconfig getifaddr en0
-# example: 192.168.1.42
-```
+## Android
 
-Allow port 3001 if the Mac firewall asks. Phone and Mac on the same Wi-Fi.
-
-## Android (extend CameraAccess)
-
-1. Copy `DatCameraSender.kt` into the DAT CameraAccess app.
-2. Add OkHttp if the project does not already have it:
-
-```gradle
-implementation "com.squareup.okhttp3:okhttp:4.12.0"
-```
-
-3. In the existing `addCamera()` frame callback (DAT 0.9.0 — not `addStream()`):
-
-```kotlin
-val sender = DatCameraSender("ws://192.168.1.42:3001/camera?role=phone")
-
-// inside the DAT Image / VideoFrame callback, before preview draw:
-sender.sendImage(image)
-```
-
-4. Use the **DAT buffer**, not a screenshot of the preview Surface.
+Open that CameraAccess project in Android Studio, Sync, Run on the phone.
+Start Session → Start Preview (same as before). Wear the glasses.
 
 ## Browser
 
-On the engine page: **Enable glasses**. The page connects as `?role=viewer`, paints JPEGs to a canvas, and publishes that track to X2.
-
-`GET /api/camera/stats` shows fps, drops, skips, resolution, encode latency.
+http://localhost:3000 → Connect → Enable glasses → Direct song → Play score.
