@@ -9,6 +9,7 @@ import {
   useX2PromptAccepted,
   X2MainVideoView,
 } from "@reactor-models/x2";
+import type { DirectedScore } from "../lib/director/types";
 import { acquireLaptopCamera, type CameraHandle } from "../lib/reactor/camera";
 import { buildPhase1ContinuityPrompt } from "../lib/reactor/continuityPrompt";
 import {
@@ -21,6 +22,9 @@ import {
   publishLiveSource,
   unpublishLiveSource,
 } from "../lib/reactor/x2Session";
+import { MusicClock } from "../lib/runtime/musicClock";
+import { PromptScheduler } from "../lib/runtime/promptScheduler";
+import { DEFAULT_LOOKAHEAD_MS } from "../lib/runtime/visualState";
 import { SongPanel } from "./SongPanel";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -64,6 +68,11 @@ export function LiveStage() {
   const [lastAccepted, setLastAccepted] = useState<string | null>(null);
   const [blankOutput, setBlankOutput] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [directed, setDirected] = useState<DirectedScore | null>(null);
+  const [durationSec, setDurationSec] = useState(90);
+  const [playing, setPlaying] = useState(false);
+  const [songTime, setSongTime] = useState(0);
+  const [runtimeNote, setRuntimeNote] = useState("Direct a song, then play the score.");
 
   const cameraRef = useRef<CameraHandle | null>(null);
   const previewRef = useRef<HTMLVideoElement | null>(null);
@@ -71,10 +80,19 @@ export function LiveStage() {
   const backlogArmedRef = useRef(false);
   const publishRef = useRef(publish);
   const setKeepBacklogRef = useRef(setKeepBacklog);
+  const setPromptRef = useRef(setPrompt);
+  const clockRef = useRef(new MusicClock());
+  const schedulerRef = useRef<PromptScheduler | null>(null);
+  const playingRef = useRef(false);
   publishRef.current = publish;
   setKeepBacklogRef.current = setKeepBacklog;
+  setPromptRef.current = setPrompt;
 
   const ready = status === "ready";
+  const readyRef = useRef(ready);
+  const publishedRef = useRef(published);
+  readyRef.current = ready;
+  publishedRef.current = published;
 
   useX2CommandError((m) => {
     setCommandError(`${m.command} rejected: ${m.reason}`);
@@ -242,6 +260,99 @@ export function LiveStage() {
     }
   }
 
+  function handleDirected(
+    payload: { directed: DirectedScore; durationSec: number } | null,
+  ) {
+    clockRef.current.reset();
+    playingRef.current = false;
+    setPlaying(false);
+    setSongTime(0);
+    if (!payload) {
+      schedulerRef.current = null;
+      setDirected(null);
+      setRuntimeNote("Direct a song, then play the score.");
+      return;
+    }
+    setDirected(payload.directed);
+    setDurationSec(payload.durationSec);
+    schedulerRef.current = new PromptScheduler(payload.directed.score);
+    const opening = schedulerRef.current.tick(0);
+    setPromptDraft(opening.prompt);
+    lastSentRef.current = null;
+    setRuntimeNote(
+      `Score ready · ${payload.directed.score.events.length} events · lookahead ${DEFAULT_LOOKAHEAD_MS}ms`,
+    );
+  }
+
+  async function applyScheduledPrompt(prompt: string) {
+    if (!readyRef.current || !publishedRef.current) {
+      setPromptDraft(prompt);
+      return;
+    }
+    if (!shouldSendPrompt(lastSentRef.current, prompt)) return;
+    setPromptDraft(prompt);
+    try {
+      await setPromptRef.current({ prompt });
+      lastSentRef.current = clampPrompt(prompt);
+    } catch (e) {
+      setCommandError(e instanceof Error ? e.message : "Scheduled setPrompt failed");
+    }
+  }
+
+  function togglePlayback() {
+    if (!schedulerRef.current) return;
+    if (playingRef.current) {
+      clockRef.current.pause();
+      playingRef.current = false;
+      setPlaying(false);
+      setRuntimeNote("Score paused.");
+      return;
+    }
+    clockRef.current.play();
+    playingRef.current = true;
+    setPlaying(true);
+    setRuntimeNote("Score playing — prompts fire with 6.5s lookahead.");
+  }
+
+  function restartScore() {
+    clockRef.current.reset();
+    playingRef.current = false;
+    setPlaying(false);
+    setSongTime(0);
+    lastSentRef.current = null;
+    const opening = schedulerRef.current?.seek(0);
+    if (opening) {
+      setPromptDraft(opening.prompt);
+      void applyScheduledPrompt(opening.prompt);
+    }
+    setRuntimeNote("Score reset to 0s.");
+  }
+
+  useEffect(() => {
+    let frame = 0;
+    const loop = () => {
+      if (playingRef.current && schedulerRef.current) {
+        const t = clockRef.current.now();
+        if (t >= durationSec) {
+          clockRef.current.pause();
+          clockRef.current.seek(durationSec);
+          playingRef.current = false;
+          setPlaying(false);
+          setSongTime(durationSec);
+          setRuntimeNote("Score finished.");
+        } else {
+          const tick = schedulerRef.current.tick(t);
+          setSongTime(t);
+          if (tick.shouldSend) void applyScheduledPrompt(tick.prompt);
+          else setPromptDraft(tick.prompt);
+        }
+      }
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [durationSec]);
+
   const overLimit = promptDraft.trim().length > X2_PROMPT_MAX_CHARS;
   const tone = STATUS_TONE[status] ?? STATUS_TONE.disconnected;
 
@@ -250,7 +361,7 @@ export function LiveStage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-            Phase 1–3 · X2 live + director
+            Phase 1–5 · score-driven X2
           </p>
           <h1 className="mt-1 text-2xl font-medium tracking-tight">
             Generative Reality Engine
@@ -296,7 +407,44 @@ export function LiveStage() {
         <p className="text-sm text-muted">{note}</p>
       )}
 
-      <SongPanel />
+      <SongPanel onDirected={handleDirected} />
+
+      <section className="rounded-lg border border-line bg-surface p-4 md:p-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
+              Phase 4–5 · compiler + lookahead
+            </p>
+            <h2 className="mt-1 text-lg font-medium">Score playback</h2>
+            <p className="mt-1 text-sm text-muted">{runtimeNote}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={`${buttonClass} bg-accent text-accent-fg hover:opacity-90`}
+              onClick={togglePlayback}
+              disabled={!directed}
+            >
+              {playing ? "Pause score" : "Play score"}
+            </button>
+            <button
+              type="button"
+              className={`${buttonClass} border border-line hover:bg-surface-2`}
+              onClick={restartScore}
+              disabled={!directed}
+            >
+              Restart
+            </button>
+          </div>
+        </div>
+        <p className="mt-4 font-mono text-xs text-muted">
+          t={songTime.toFixed(2)}s / {durationSec}s · lookahead{" "}
+          {(DEFAULT_LOOKAHEAD_MS / 1000).toFixed(1)}s
+          {directed
+            ? ` · next ${directed.score.events.find((e) => e.time > songTime + DEFAULT_LOOKAHEAD_MS / 1000)?.time ?? "—"}s`
+            : ""}
+        </p>
+      </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
         <figure className="overflow-hidden rounded-lg border border-line bg-surface">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DirectedScore } from "../lib/director/types";
 import type { MusicalSummary, SongListEntry } from "../lib/music/types";
 
@@ -8,7 +8,13 @@ function formatSongLabel(id: string): string {
   return id.replace(/_/g, " ");
 }
 
-export function SongPanel() {
+export function SongPanel({
+  onDirected,
+}: {
+  onDirected?: (
+    payload: { directed: DirectedScore; durationSec: number } | null,
+  ) => void;
+}) {
   const [songs, setSongs] = useState<SongListEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [summary, setSummary] = useState<MusicalSummary | null>(null);
@@ -16,6 +22,8 @@ export function SongPanel() {
   const [loading, setLoading] = useState(true);
   const [directed, setDirected] = useState<DirectedScore | null>(null);
   const [directing, setDirecting] = useState(false);
+  const onDirectedRef = useRef(onDirected);
+  onDirectedRef.current = onDirected;
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +74,7 @@ export function SongPanel() {
         if (!cancelled) {
           setSummary(body.summary ?? null);
           setDirected(null);
+          onDirectedRef.current?.(null);
           setError(null);
         }
       } catch (e) {
@@ -101,8 +110,14 @@ export function SongPanel() {
       const body = (await res.json()) as DirectedScore & { error?: string };
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       setDirected(body);
+      onDirectedRef.current?.(
+        summary
+          ? { directed: body, durationSec: summary.durationSec }
+          : { directed: body, durationSec: body.score.events.at(-1)?.time ?? 0 },
+      );
     } catch (e) {
       setDirected(null);
+      onDirectedRef.current?.(null);
       setError(e instanceof Error ? e.message : "Director failed");
     } finally {
       setDirecting(false);
