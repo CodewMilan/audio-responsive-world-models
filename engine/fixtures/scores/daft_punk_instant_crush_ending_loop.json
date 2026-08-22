@@ -1,0 +1,30 @@
+{
+  "visualIdentity": {
+    "style": "dreamlike neon surrealism",
+    "palette": "cyan, violet, silver",
+    "worldBehavior": "reality gradually becomes fluid"
+  },
+  "persistentRules": [
+    "maintain overall scene identity",
+    "maintain camera movement",
+    "preserve major subjects",
+    "avoid abrupt scene replacement"
+  ],
+  "events": [
+    {
+      "time": 9.5,
+      "type": "energy-jump",
+      "targetIntensity": 0.42
+    },
+    {
+      "time": 18.96,
+      "type": "section-transition",
+      "targetIntensity": 0.55
+    },
+    {
+      "time": 41.92,
+      "type": "peak",
+      "targetIntensity": 1.0
+    }
+  ]
+}

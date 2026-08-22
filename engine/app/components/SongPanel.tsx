@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { DirectedScore } from "../lib/director/types";
 import type { MusicalSummary, SongListEntry } from "../lib/music/types";
 
 function formatSongLabel(id: string): string {
@@ -13,6 +14,8 @@ export function SongPanel() {
   const [summary, setSummary] = useState<MusicalSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [directed, setDirected] = useState<DirectedScore | null>(null);
+  const [directing, setDirecting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +65,7 @@ export function SongPanel() {
         if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
         if (!cancelled) {
           setSummary(body.summary ?? null);
+          setDirected(null);
           setError(null);
         }
       } catch (e) {
@@ -75,6 +79,35 @@ export function SongPanel() {
       cancelled = true;
     };
   }, [selectedId]);
+
+  async function handleDirect() {
+    if (!selectedId) return;
+    setDirecting(true);
+    setError(null);
+    try {
+      let res = await fetch("/api/director", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ songId: selectedId }),
+      });
+      for (let i = 0; i < 40 && res.status === 202; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        res = await fetch("/api/director", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ songId: selectedId }),
+        });
+      }
+      const body = (await res.json()) as DirectedScore & { error?: string };
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setDirected(body);
+    } catch (e) {
+      setDirected(null);
+      setError(e instanceof Error ? e.message : "Director failed");
+    } finally {
+      setDirecting(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -90,26 +123,36 @@ export function SongPanel() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-            Phase 2 · MusicalSummary
+            Phase 2–3 · summary + director
           </p>
           <h2 className="mt-1 text-lg font-medium">Lookahead score</h2>
         </div>
-        <div className="flex min-w-56 flex-col gap-1">
-          <label htmlFor="song-select" className="text-xs text-muted">
-            Song
-          </label>
-          <select
-            id="song-select"
-            value={selectedId}
-            onChange={(e) => setSelectedId(e.target.value)}
-            className="h-10 rounded-md border border-line bg-bg px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex min-w-56 flex-col gap-1">
+            <label htmlFor="song-select" className="text-xs text-muted">
+              Song
+            </label>
+            <select
+              id="song-select"
+              value={selectedId}
+              onChange={(e) => setSelectedId(e.target.value)}
+              className="h-10 rounded-md border border-line bg-bg px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {songs.map((song) => (
+                <option key={song.id} value={song.id}>
+                  {formatSongLabel(song.songId)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleDirect()}
+            disabled={!selectedId || directing}
+            className="inline-flex h-10 items-center justify-center rounded-md bg-accent px-3 text-sm font-medium text-accent-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {songs.map((song) => (
-              <option key={song.id} value={song.id}>
-                {formatSongLabel(song.songId)}
-              </option>
-            ))}
-          </select>
+            {directing ? "Directing…" : "Direct song"}
+          </button>
         </div>
       </div>
 
@@ -154,6 +197,32 @@ export function SongPanel() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {directed && (
+        <div className="mt-6 border-t border-line pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-medium">TransformationScore</h3>
+            <p className="font-mono text-xs text-muted">
+              {directed.source} · {directed.model}
+            </p>
+          </div>
+          <p className="mt-2 text-sm">
+            {directed.score.visualIdentity.style} ·{" "}
+            {directed.score.visualIdentity.palette}.{" "}
+            {directed.score.visualIdentity.worldBehavior}.
+          </p>
+          <ol className="mt-3 flex flex-wrap gap-2">
+            {directed.score.events.map((event) => (
+              <li
+                key={`${event.time}-${event.type}`}
+                className="rounded-full border border-line bg-bg px-3 py-1 font-mono text-xs"
+              >
+                {event.time}s {event.type} → {event.targetIntensity}
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </section>

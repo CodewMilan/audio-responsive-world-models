@@ -1,0 +1,96 @@
+import type { MusicalSummary } from "../music/types";
+import {
+  assertDirectorPromptSafe,
+  buildDirectorSystemPrompt,
+  buildDirectorUserMessage,
+} from "./directorPrompt";
+import { extractJsonObject, stripReasoning } from "./jsonExtract";
+import { loadScoreFixture } from "./scoreFixture";
+import { sanitizeScore } from "./sanitizeScore";
+import { DirectorError, type DirectedScore } from "./types";
+
+export type CompleteJson = (system: string, user: string) => Promise<string>;
+
+export async function completeWithAnthropic(
+  system: string,
+  user: string,
+): Promise<string> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    throw new DirectorError("ANTHROPIC_API_KEY is not set", 503);
+  }
+  const model = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5";
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 2048,
+      system,
+      messages: [{ role: "user", content: user }],
+    }),
+  });
+  if (!res.ok) {
+    throw new DirectorError(`Anthropic returned ${res.status}`, 502);
+  }
+  const body = (await res.json()) as {
+    content?: Array<{ type?: string; text?: string }>;
+  };
+  const text = body.content
+    ?.filter((part) => part.type === "text" && part.text)
+    .map((part) => part.text)
+    .join("\n");
+  if (!text) {
+    throw new DirectorError("Anthropic response had no text");
+  }
+  return text;
+}
+
+export async function directSong(
+  summary: MusicalSummary,
+  opts: { complete?: CompleteJson } = {},
+): Promise<DirectedScore> {
+  const system = buildDirectorSystemPrompt();
+  const user = buildDirectorUserMessage(summary);
+  assertDirectorPromptSafe(system, user);
+
+  if (opts.complete) {
+    const raw = await opts.complete(system, user);
+    const parsed = extractJsonObject(stripReasoning(raw));
+    return {
+      songId: summary.songId,
+      score: sanitizeScore(parsed, summary),
+      source: "llm",
+      model: "injected",
+    };
+  }
+
+  if (process.env.ANTHROPIC_API_KEY) {
+    const raw = await completeWithAnthropic(system, user);
+    const parsed = extractJsonObject(stripReasoning(raw));
+    return {
+      songId: summary.songId,
+      score: sanitizeScore(parsed, summary),
+      source: "llm",
+      model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5",
+    };
+  }
+
+  const fixture = await loadScoreFixture(summary.songId);
+  if (!fixture) {
+    throw new DirectorError(
+      "No ANTHROPIC_API_KEY and no fixture score for this song",
+      503,
+    );
+  }
+  return {
+    songId: summary.songId,
+    score: sanitizeScore(fixture, summary),
+    source: "fixture",
+    model: "fixture",
+  };
+}

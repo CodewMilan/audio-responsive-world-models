@@ -250,7 +250,7 @@ export function LiveStage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-            Phase 1–2 · X2 live + score
+            Phase 1–3 · X2 live + director
           </p>
           <h1 className="mt-1 text-2xl font-medium tracking-tight">
             Generative Reality Engine
