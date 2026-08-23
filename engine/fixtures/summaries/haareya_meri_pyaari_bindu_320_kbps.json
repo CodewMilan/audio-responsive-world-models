@@ -1,0 +1,161 @@
+{
+  "songId": "haareya_meri_pyaari_bindu_320_kbps",
+  "durationSec": 90,
+  "bpm": 125,
+  "beatConfidence": 0.93,
+  "lowConfidenceRhythm": false,
+  "downbeatPhaseUncertain": false,
+  "keyEstimate": "D major",
+  "keyMode": "major",
+  "harmonicCharacter": "45% minor \u00b7 D, Em, Am, A",
+  "brightnessLabel": "warm",
+  "harmonicPercussiveBalance": "harmonic-dominant",
+  "spectralMotion": "flowing",
+  "spectralWidth": "full",
+  "integratedLufs": -14,
+  "dynamicRangeLufs": 2.23,
+  "labelRegime": "semantic",
+  "structureBackend": "songformer_hf",
+  "sectionsDerivedFromEnergy": false,
+  "sections": [
+    {
+      "start": 0,
+      "end": 7.8,
+      "label": "intro",
+      "energyMean": 0.028,
+      "energyPeak": 0.389,
+      "brightness": 0.076,
+      "onsetRate": 2.8,
+      "trend": "steady",
+      "dominance": "sparse"
+    },
+    {
+      "start": 7.8,
+      "end": 23.16,
+      "label": "verse",
+      "energyMean": 0.516,
+      "energyPeak": 1,
+      "brightness": 0.638,
+      "onsetRate": 3.3,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 23.16,
+      "end": 37.56,
+      "label": "verse",
+      "energyMean": 0.597,
+      "energyPeak": 1,
+      "brightness": 0.656,
+      "onsetRate": 3.3,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 37.56,
+      "end": 53.64,
+      "label": "chorus",
+      "energyMean": 0.562,
+      "energyPeak": 1,
+      "brightness": 0.576,
+      "onsetRate": 3,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 53.64,
+      "end": 69.72,
+      "label": "chorus",
+      "energyMean": 0.683,
+      "energyPeak": 1,
+      "brightness": 0.522,
+      "onsetRate": 2.7,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 69.72,
+      "end": 85.2,
+      "label": "inst",
+      "energyMean": 0.793,
+      "energyPeak": 1,
+      "brightness": 0.556,
+      "onsetRate": 4.1,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 85.2,
+      "end": 90,
+      "label": "verse",
+      "energyMean": 0.36,
+      "energyPeak": 0.754,
+      "brightness": 0.735,
+      "onsetRate": 3.3,
+      "trend": "steady",
+      "dominance": "bass-driven"
+    }
+  ],
+  "notableMoments": [
+    {
+      "time": 8.5,
+      "kind": "energy-jump",
+      "strength": 0.6
+    },
+    {
+      "time": 12.5,
+      "kind": "energy-jump",
+      "strength": 0.42
+    },
+    {
+      "time": 16.5,
+      "kind": "energy-jump",
+      "strength": 0.38
+    },
+    {
+      "time": 28,
+      "kind": "energy-jump",
+      "strength": 0.35
+    },
+    {
+      "time": 41.5,
+      "kind": "energy-jump",
+      "strength": 0.56
+    },
+    {
+      "time": 57,
+      "kind": "energy-jump",
+      "strength": 0.46
+    },
+    {
+      "time": 68.5,
+      "kind": "energy-jump",
+      "strength": 0.36
+    },
+    {
+      "time": 71,
+      "kind": "energy-jump",
+      "strength": 0.38
+    },
+    {
+      "time": 75,
+      "kind": "energy-jump",
+      "strength": 0.47
+    },
+    {
+      "time": 79,
+      "kind": "energy-jump",
+      "strength": 0.49
+    },
+    {
+      "time": 81,
+      "kind": "energy-jump",
+      "strength": 0.39
+    },
+    {
+      "time": 83.35,
+      "kind": "loudest",
+      "strength": 1
+    }
+  ]
+}

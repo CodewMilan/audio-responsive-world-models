@@ -1,0 +1,139 @@
+{
+  "songId": "lyrical_video_dildara_song_ra_one_shahrukh_khan_kareena_kapo",
+  "durationSec": 90,
+  "bpm": 100,
+  "beatConfidence": 0.96,
+  "lowConfidenceRhythm": false,
+  "downbeatPhaseUncertain": true,
+  "keyEstimate": "A major",
+  "keyMode": "major",
+  "harmonicCharacter": "40% minor \u00b7 A7, A, A#7, B7",
+  "brightnessLabel": "bright",
+  "harmonicPercussiveBalance": "balanced",
+  "spectralMotion": "flowing",
+  "spectralWidth": "full",
+  "integratedLufs": -14,
+  "dynamicRangeLufs": 2.32,
+  "labelRegime": "semantic",
+  "structureBackend": "songformer_hf",
+  "sectionsDerivedFromEnergy": false,
+  "sections": [
+    {
+      "start": 0,
+      "end": 18.6,
+      "label": "intro",
+      "energyMean": 0.158,
+      "energyPeak": 0.457,
+      "brightness": 0.431,
+      "onsetRate": 1,
+      "trend": "steady",
+      "dominance": "sparse"
+    },
+    {
+      "start": 18.6,
+      "end": 38.16,
+      "label": "chorus",
+      "energyMean": 0.254,
+      "energyPeak": 1,
+      "brightness": 0.623,
+      "onsetRate": 4.8,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 38.16,
+      "end": 57.48,
+      "label": "verse",
+      "energyMean": 0.74,
+      "energyPeak": 1,
+      "brightness": 0.546,
+      "onsetRate": 2.6,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 57.48,
+      "end": 77.16,
+      "label": "verse",
+      "energyMean": 0.752,
+      "energyPeak": 1,
+      "brightness": 0.56,
+      "onsetRate": 2.9,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 77.16,
+      "end": 90,
+      "label": "chorus",
+      "energyMean": 0.722,
+      "energyPeak": 1,
+      "brightness": 0.556,
+      "onsetRate": 4.1,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    }
+  ],
+  "notableMoments": [
+    {
+      "time": 5,
+      "kind": "energy-jump",
+      "strength": 0.27
+    },
+    {
+      "time": 7.5,
+      "kind": "energy-jump",
+      "strength": 0.27
+    },
+    {
+      "time": 14.5,
+      "kind": "energy-jump",
+      "strength": 0.26
+    },
+    {
+      "time": 17,
+      "kind": "energy-jump",
+      "strength": 0.31
+    },
+    {
+      "time": 32,
+      "kind": "energy-drop",
+      "strength": 0.31
+    },
+    {
+      "time": 38,
+      "kind": "energy-jump",
+      "strength": 0.69
+    },
+    {
+      "time": 49.5,
+      "kind": "energy-jump",
+      "strength": 0.26
+    },
+    {
+      "time": 62.5,
+      "kind": "energy-jump",
+      "strength": 0.3
+    },
+    {
+      "time": 65.25,
+      "kind": "loudest",
+      "strength": 1
+    },
+    {
+      "time": 67.5,
+      "kind": "energy-jump",
+      "strength": 0.33
+    },
+    {
+      "time": 80.5,
+      "kind": "energy-drop",
+      "strength": 0.29
+    },
+    {
+      "time": 86.5,
+      "kind": "energy-jump",
+      "strength": 0.29
+    }
+  ]
+}

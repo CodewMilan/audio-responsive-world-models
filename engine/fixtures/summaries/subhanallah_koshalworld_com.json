@@ -1,0 +1,139 @@
+{
+  "songId": "subhanallah_koshalworld_com",
+  "durationSec": 90,
+  "bpm": 90.91,
+  "beatConfidence": 0.09,
+  "lowConfidenceRhythm": true,
+  "downbeatPhaseUncertain": true,
+  "keyEstimate": "E major",
+  "keyMode": "major",
+  "harmonicCharacter": "36% minor \u00b7 A, E, Am, Em",
+  "brightnessLabel": "brilliant",
+  "harmonicPercussiveBalance": "harmonic-dominant",
+  "spectralMotion": "flowing",
+  "spectralWidth": "wide",
+  "integratedLufs": -14,
+  "dynamicRangeLufs": 3.07,
+  "labelRegime": "semantic",
+  "structureBackend": "songformer_hf",
+  "sectionsDerivedFromEnergy": false,
+  "sections": [
+    {
+      "start": 0,
+      "end": 21.48,
+      "label": "intro",
+      "energyMean": 0.1,
+      "energyPeak": 0.374,
+      "brightness": 0.188,
+      "onsetRate": 4.1,
+      "trend": "steady",
+      "dominance": "sparse"
+    },
+    {
+      "start": 21.48,
+      "end": 52.68,
+      "label": "verse",
+      "energyMean": 0.616,
+      "energyPeak": 1,
+      "brightness": 0.648,
+      "onsetRate": 3.2,
+      "trend": "building",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 52.68,
+      "end": 66.48,
+      "label": "chorus",
+      "energyMean": 0.767,
+      "energyPeak": 1,
+      "brightness": 0.632,
+      "onsetRate": 3.3,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 66.48,
+      "end": 80.16,
+      "label": "chorus",
+      "energyMean": 0.779,
+      "energyPeak": 1,
+      "brightness": 0.611,
+      "onsetRate": 3.1,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 80.16,
+      "end": 90,
+      "label": "inst",
+      "energyMean": 0.499,
+      "energyPeak": 0.837,
+      "brightness": 0.305,
+      "onsetRate": 3.6,
+      "trend": "dropping",
+      "dominance": "vocal-led"
+    }
+  ],
+  "notableMoments": [
+    {
+      "time": 22.5,
+      "kind": "energy-jump",
+      "strength": 0.4
+    },
+    {
+      "time": 25.5,
+      "kind": "energy-jump",
+      "strength": 0.49
+    },
+    {
+      "time": 28,
+      "kind": "energy-jump",
+      "strength": 0.32
+    },
+    {
+      "time": 30.5,
+      "kind": "energy-drop",
+      "strength": 0.44
+    },
+    {
+      "time": 35,
+      "kind": "energy-drop",
+      "strength": 0.45
+    },
+    {
+      "time": 37.5,
+      "kind": "energy-drop",
+      "strength": 0.46
+    },
+    {
+      "time": 41,
+      "kind": "energy-drop",
+      "strength": 0.35
+    },
+    {
+      "time": 44,
+      "kind": "energy-jump",
+      "strength": 0.31
+    },
+    {
+      "time": 47.5,
+      "kind": "energy-jump",
+      "strength": 0.37
+    },
+    {
+      "time": 53.5,
+      "kind": "energy-jump",
+      "strength": 0.4
+    },
+    {
+      "time": 66.58,
+      "kind": "loudest",
+      "strength": 1
+    },
+    {
+      "time": 70.5,
+      "kind": "energy-jump",
+      "strength": 0.32
+    }
+  ]
+}

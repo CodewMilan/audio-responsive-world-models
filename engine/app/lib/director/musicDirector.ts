@@ -50,6 +50,48 @@ export async function completeWithAnthropic(
   return text;
 }
 
+export async function completeWithGemini(
+  system: string,
+  user: string,
+): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new DirectorError("GEMINI_API_KEY is not set", 503);
+  }
+  const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: {
+        maxOutputTokens: 4096,
+        temperature: 1.0,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new DirectorError(
+      `Gemini returned ${res.status}: ${body.slice(0, 200)}`,
+      502,
+    );
+  }
+  const body = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const text = body.candidates?.[0]?.content?.parts
+    ?.map((p) => p.text ?? "")
+    .join("\n");
+  if (!text) {
+    throw new DirectorError("Gemini response had no text content");
+  }
+  return text;
+}
+
 export async function directSong(
   summary: MusicalSummary,
   opts: { complete?: CompleteJson } = {},
@@ -69,6 +111,17 @@ export async function directSong(
     };
   }
 
+  if (process.env.GEMINI_API_KEY) {
+    const raw = await completeWithGemini(system, user);
+    const parsed = extractJsonObject(stripReasoning(raw));
+    return {
+      songId: summary.songId,
+      score: sanitizeScore(parsed, summary),
+      source: "llm",
+      model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+    };
+  }
+
   if (process.env.ANTHROPIC_API_KEY) {
     const raw = await completeWithAnthropic(system, user);
     const parsed = extractJsonObject(stripReasoning(raw));
@@ -83,7 +136,7 @@ export async function directSong(
   const fixture = await loadScoreFixture(summary.songId);
   if (!fixture) {
     throw new DirectorError(
-      "No ANTHROPIC_API_KEY and no fixture score for this song",
+      "No GEMINI_API_KEY or ANTHROPIC_API_KEY and no fixture score for this song",
       503,
     );
   }

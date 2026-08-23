@@ -1,0 +1,129 @@
+{
+  "songId": "humraah_pendujatt_com_se",
+  "durationSec": 90,
+  "bpm": 157.89,
+  "beatConfidence": 0,
+  "lowConfidenceRhythm": true,
+  "downbeatPhaseUncertain": true,
+  "keyEstimate": "F# minor",
+  "keyMode": "minor",
+  "harmonicCharacter": "46% minor \u00b7 Bm, A, F#m, G",
+  "brightnessLabel": "bright",
+  "harmonicPercussiveBalance": "harmonic-dominant",
+  "spectralMotion": "restless",
+  "spectralWidth": "full",
+  "integratedLufs": -14,
+  "dynamicRangeLufs": 2.38,
+  "labelRegime": "semantic",
+  "structureBackend": "songformer_hf",
+  "sectionsDerivedFromEnergy": false,
+  "sections": [
+    {
+      "start": 0,
+      "end": 4.2,
+      "label": "silence",
+      "energyMean": 0,
+      "energyPeak": 0.031,
+      "brightness": 0.412,
+      "onsetRate": 1.2,
+      "trend": "steady",
+      "dominance": "sparse"
+    },
+    {
+      "start": 4.2,
+      "end": 16.44,
+      "label": "intro",
+      "energyMean": 0.258,
+      "energyPeak": 0.541,
+      "brightness": 0.204,
+      "onsetRate": 2,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 16.44,
+      "end": 40.44,
+      "label": "verse",
+      "energyMean": 0.415,
+      "energyPeak": 1,
+      "brightness": 0.579,
+      "onsetRate": 2.9,
+      "trend": "building",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 40.44,
+      "end": 65.76,
+      "label": "chorus",
+      "energyMean": 0.514,
+      "energyPeak": 1,
+      "brightness": 0.563,
+      "onsetRate": 3.3,
+      "trend": "steady",
+      "dominance": "bass-driven"
+    },
+    {
+      "start": 65.76,
+      "end": 90,
+      "label": "chorus",
+      "energyMean": 0.553,
+      "energyPeak": 1,
+      "brightness": 0.648,
+      "onsetRate": 3.8,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    }
+  ],
+  "notableMoments": [
+    {
+      "time": 4.5,
+      "kind": "energy-jump",
+      "strength": 0.32
+    },
+    {
+      "time": 18.5,
+      "kind": "energy-drop",
+      "strength": 0.32
+    },
+    {
+      "time": 21.5,
+      "kind": "energy-drop",
+      "strength": 0.34
+    },
+    {
+      "time": 24.5,
+      "kind": "energy-drop",
+      "strength": 0.45
+    },
+    {
+      "time": 29,
+      "kind": "energy-jump",
+      "strength": 0.4
+    },
+    {
+      "time": 32,
+      "kind": "energy-jump",
+      "strength": 0.41
+    },
+    {
+      "time": 38,
+      "kind": "energy-jump",
+      "strength": 0.35
+    },
+    {
+      "time": 45.87,
+      "kind": "loudest",
+      "strength": 1
+    },
+    {
+      "time": 57.5,
+      "kind": "energy-drop",
+      "strength": 0.32
+    },
+    {
+      "time": 87.5,
+      "kind": "energy-drop",
+      "strength": 0.45
+    }
+  ]
+}

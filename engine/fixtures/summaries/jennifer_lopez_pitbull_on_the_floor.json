@@ -1,0 +1,103 @@
+{
+  "songId": "jennifer_lopez_pitbull_on_the_floor",
+  "durationSec": 90,
+  "bpm": 130.43,
+  "beatConfidence": 0.13,
+  "lowConfidenceRhythm": true,
+  "downbeatPhaseUncertain": true,
+  "keyEstimate": "A# minor",
+  "keyMode": "minor",
+  "harmonicCharacter": "73% minor \u00b7 D#m, D#7, C7, F#",
+  "brightnessLabel": "warm",
+  "harmonicPercussiveBalance": "balanced",
+  "spectralMotion": "flowing",
+  "spectralWidth": "narrow",
+  "integratedLufs": -14,
+  "dynamicRangeLufs": 3.07,
+  "labelRegime": "semantic",
+  "structureBackend": "songformer_hf",
+  "sectionsDerivedFromEnergy": false,
+  "sections": [
+    {
+      "start": 0,
+      "end": 18.48,
+      "label": "intro",
+      "energyMean": 0.041,
+      "energyPeak": 0.214,
+      "brightness": 0.024,
+      "onsetRate": 0.4,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 18.48,
+      "end": 51.48,
+      "label": "chorus",
+      "energyMean": 0.183,
+      "energyPeak": 0.825,
+      "brightness": 0.361,
+      "onsetRate": 2.3,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 51.48,
+      "end": 70.2,
+      "label": "verse",
+      "energyMean": 0.483,
+      "energyPeak": 1,
+      "brightness": 0.793,
+      "onsetRate": 4.7,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 70.2,
+      "end": 90,
+      "label": "chorus",
+      "energyMean": 0.621,
+      "energyPeak": 1,
+      "brightness": 0.638,
+      "onsetRate": 4.3,
+      "trend": "dropping",
+      "dominance": "bass-driven"
+    }
+  ],
+  "notableMoments": [
+    {
+      "time": 49,
+      "kind": "energy-jump",
+      "strength": 0.26
+    },
+    {
+      "time": 51.5,
+      "kind": "energy-jump",
+      "strength": 0.4
+    },
+    {
+      "time": 64.77,
+      "kind": "loudest",
+      "strength": 1
+    },
+    {
+      "time": 67,
+      "kind": "energy-drop",
+      "strength": 0.34
+    },
+    {
+      "time": 70.5,
+      "kind": "energy-jump",
+      "strength": 0.4
+    },
+    {
+      "time": 85.5,
+      "kind": "energy-drop",
+      "strength": 0.52
+    },
+    {
+      "time": 89,
+      "kind": "energy-jump",
+      "strength": 0.32
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "songId": "the_best_parts_of_daft_punk_instant_crush_ft_julian_casablan",
+  "durationSec": 90,
+  "bpm": 111.11,
+  "beatConfidence": 0.94,
+  "lowConfidenceRhythm": false,
+  "downbeatPhaseUncertain": false,
+  "keyEstimate": "A# minor",
+  "keyMode": "minor",
+  "harmonicCharacter": "54% minor \u00b7 D#m, F#, A#m, G#",
+  "brightnessLabel": "warm",
+  "harmonicPercussiveBalance": "harmonic-dominant",
+  "spectralMotion": "restless",
+  "spectralWidth": "full",
+  "integratedLufs": -14,
+  "dynamicRangeLufs": 0.93,
+  "labelRegime": "semantic",
+  "structureBackend": "songformer_hf",
+  "sectionsDerivedFromEnergy": false,
+  "sections": [
+    {
+      "start": 0,
+      "end": 3.96,
+      "label": "silence",
+      "energyMean": 0,
+      "energyPeak": 1,
+      "brightness": 0,
+      "onsetRate": 1.3,
+      "trend": "steady",
+      "dominance": "sparse"
+    },
+    {
+      "start": 3.96,
+      "end": 21.36,
+      "label": "chorus",
+      "energyMean": 0.582,
+      "energyPeak": 1,
+      "brightness": 0.433,
+      "onsetRate": 3.6,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 21.36,
+      "end": 38.88,
+      "label": "verse",
+      "energyMean": 0.579,
+      "energyPeak": 1,
+      "brightness": 0.495,
+      "onsetRate": 4.3,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 38.88,
+      "end": 56.28,
+      "label": "bridge",
+      "energyMean": 0.554,
+      "energyPeak": 1,
+      "brightness": 0.523,
+      "onsetRate": 2.9,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    },
+    {
+      "start": 56.28,
+      "end": 73.8,
+      "label": "chorus",
+      "energyMean": 0.269,
+      "energyPeak": 0.996,
+      "brightness": 0.528,
+      "onsetRate": 3.2,
+      "trend": "steady",
+      "dominance": "vocal-led"
+    },
+    {
+      "start": 73.8,
+      "end": 90,
+      "label": "chorus",
+      "energyMean": 0.581,
+      "energyPeak": 1,
+      "brightness": 0.498,
+      "onsetRate": 4.2,
+      "trend": "steady",
+      "dominance": "drum-heavy"
+    }
+  ],
+  "notableMoments": [
+    {
+      "time": 4,
+      "kind": "energy-jump",
+      "strength": 0.32
+    },
+    {
+      "time": 21.5,
+      "kind": "energy-drop",
+      "strength": 0.42
+    },
+    {
+      "time": 26.98,
+      "kind": "loudest",
+      "strength": 1
+    },
+    {
+      "time": 38,
+      "kind": "energy-jump",
+      "strength": 0.35
+    },
+    {
+      "time": 48,
+      "kind": "energy-drop",
+      "strength": 0.31
+    },
+    {
+      "time": 51.5,
+      "kind": "energy-jump",
+      "strength": 0.26
+    },
+    {
+      "time": 56.5,
+      "kind": "energy-drop",
+      "strength": 0.53
+    },
+    {
+      "time": 64.5,
+      "kind": "energy-jump",
+      "strength": 0.37
+    },
+    {
+      "time": 73,
+      "kind": "energy-jump",
+      "strength": 0.38
+    },
+    {
+      "time": 80.5,
+      "kind": "energy-drop",
+      "strength": 0.27
+    },
+    {
+      "time": 83,
+      "kind": "energy-drop",
+      "strength": 0.38
+    }
+  ]
+}
