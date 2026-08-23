@@ -7,6 +7,15 @@ import {
 
 const hub = getCameraHub();
 
+/**
+ * The address the phone must dial. Resolved in next.config.ts, which runs
+ * in plain Node — this module is bundled by a webpack pass that cannot
+ * resolve node builtins, so the lookup cannot happen here.
+ */
+function lanAddress(): string {
+  return process.env.CAMERA_LAN_HOST || "0.0.0.0";
+}
+
 export function startCameraBridge(port = CAMERA_WS_PORT): { port: number } {
   if (process.env.VITEST) {
     return { port };
@@ -35,8 +44,12 @@ export function startCameraBridge(port = CAMERA_WS_PORT): { port: number } {
   });
 
   wss.on("listening", () => {
+    const lan = lanAddress();
     console.info(
-      `[camera] WebSocket ingest on ws://0.0.0.0:${port}${CAMERA_WS_PATH}  (phone: ?role=phone)`,
+      `[camera] WebSocket ingest on ws://0.0.0.0:${port}${CAMERA_WS_PATH}`,
+    );
+    console.info(
+      `[camera] point the phone at: ws://${lan}:${port}${CAMERA_WS_PATH}?role=phone`,
     );
   });
 
