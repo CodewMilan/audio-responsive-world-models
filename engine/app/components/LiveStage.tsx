@@ -78,7 +78,8 @@ export function LiveStage() {
   const [durationSec, setDurationSec] = useState(90);
   const [playing, setPlaying] = useState(false);
   const [songTime, setSongTime] = useState(0);
-  const [runtimeNote, setRuntimeNote] = useState("Direct a song, then play the score.");
+  const [runtimeNote, setRuntimeNote] = useState("Select a song — audio plays, then Direct to sync X2.");
+  const [activeSongId, setActiveSongId] = useState<string>("");
   const [latency, setLatency] = useState<LatencySnapshot>(() =>
     new LatencyTelemetry().snapshot(),
   );
@@ -91,13 +92,17 @@ export function LiveStage() {
   const publishRef = useRef(publish);
   const setKeepBacklogRef = useRef(setKeepBacklog);
   const setPromptRef = useRef(setPrompt);
+  const resetRef = useRef(reset);
   const clockRef = useRef(new MusicClock());
   const schedulerRef = useRef<PromptScheduler | null>(null);
   const telemetryRef = useRef(new LatencyTelemetry());
   const playingRef = useRef(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const sendingRef = useRef(false);
   publishRef.current = publish;
   setKeepBacklogRef.current = setKeepBacklog;
   setPromptRef.current = setPrompt;
+  resetRef.current = reset;
 
   const ready = status === "ready";
   const readyRef = useRef(ready);
@@ -328,77 +333,133 @@ export function LiveStage() {
     }
   }
 
-  function handleDirected(
-    payload: { directed: DirectedScore; durationSec: number } | null,
-  ) {
-    clockRef.current.reset();
+  function handleSongChange(songId: string) {
+    setActiveSongId(songId);
+    const audio = audioRef.current;
+    if (!audio) return;
+    clockRef.current.attachMedia(audio);
+    audio.pause();
+    audio.src = `/api/songs/${encodeURIComponent(songId)}/audio`;
+    audio.currentTime = 0;
     playingRef.current = false;
     setPlaying(false);
     setSongTime(0);
+    setRuntimeNote("Song loaded — Direct, then Play to sync X2 to the track.");
+  }
+
+  function handleDirected(
+    payload: { directed: DirectedScore; durationSec: number } | null,
+  ) {
     if (!payload) {
       schedulerRef.current = null;
       setDirected(null);
-      setRuntimeNote("Direct a song, then play the score.");
+      playingRef.current = false;
+      setPlaying(false);
       return;
     }
     setDirected(payload.directed);
     setDurationSec(payload.durationSec);
     const lookaheadMs = telemetryRef.current.snapshot().lookaheadMs;
     schedulerRef.current = new PromptScheduler(payload.directed.score, lookaheadMs);
-    const opening = schedulerRef.current.tick(0);
-    setPromptDraft(opening.prompt);
     lastSentRef.current = null;
-    setRuntimeNote(
-      `Score ready · ${payload.directed.score.events.length} events · lookahead ${telemetryRef.current.snapshot().lookaheadMs}ms`,
-    );
+
+    const audio = audioRef.current;
+    if (audio) {
+      clockRef.current.attachMedia(audio);
+      audio.currentTime = 0;
+      void audio
+        .play()
+        .then(() => {
+          playingRef.current = true;
+          setPlaying(true);
+          setRuntimeNote(
+            `Live · ${payload.directed.score.events.length} events · hard cut at each beat.`,
+          );
+        })
+        .catch((e) => {
+          setRuntimeNote(
+            "Score ready — press Play (browser blocked autoplay).",
+          );
+          setCommandError(e instanceof Error ? e.message : String(e));
+        });
+    } else {
+      setRuntimeNote(
+        `Score ready · ${payload.directed.score.events.length} events · press Play`,
+      );
+    }
   }
 
-  async function applyScheduledPrompt(prompt: string) {
+  /**
+   * Send a scheduled prompt to X2.
+   * `hardCut=true` (event boundary) → reset() first so accumulated latent
+   * context is cleared and X2 can't drift into hallucination on the beat.
+   */
+  async function applyScheduledPrompt(prompt: string, hardCut: boolean) {
     if (!readyRef.current || !publishedRef.current) {
       setPromptDraft(prompt);
       return;
     }
+    if (sendingRef.current) return;
     if (!shouldSendPrompt(lastSentRef.current, prompt)) return;
+    sendingRef.current = true;
     setPromptDraft(prompt);
     try {
+      if (hardCut) {
+        try {
+          await resetRef.current();
+        } catch {
+          // Reset can fail if generation is between blocks; safe to skip.
+        }
+      }
       telemetryRef.current.markPromptSent();
       await setPromptRef.current({ prompt });
       lastSentRef.current = clampPrompt(prompt);
       refreshLatency();
     } catch (e) {
       setCommandError(e instanceof Error ? e.message : "Scheduled setPrompt failed");
+    } finally {
+      sendingRef.current = false;
     }
   }
 
   function togglePlayback() {
-    if (!schedulerRef.current) return;
-    if (playingRef.current) {
+    const audio = audioRef.current;
+    if (playingRef.current || clockRef.current.isPlaying) {
       clockRef.current.pause();
       playingRef.current = false;
       setPlaying(false);
-      setRuntimeNote("Score paused.");
+      setRuntimeNote("Audio and score paused.");
       return;
     }
+    if (audio) clockRef.current.attachMedia(audio);
     clockRef.current.play();
-    playingRef.current = true;
+    if (schedulerRef.current) {
+      playingRef.current = true;
+      setPlaying(true);
+      setRuntimeNote(
+        `Synced to audio — hard cut on each event, ${(telemetryRef.current.snapshot().lookaheadMs / 1000).toFixed(1)}s lookahead.`,
+      );
+      return;
+    }
     setPlaying(true);
-    setRuntimeNote(
-      `Score playing — prompts fire with ${(telemetryRef.current.snapshot().lookaheadMs / 1000).toFixed(1)}s lookahead.`,
-    );
+    setRuntimeNote("Audio playing — Direct the song to drive X2.");
   }
 
   function restartScore() {
-    clockRef.current.reset();
-    playingRef.current = false;
-    setPlaying(false);
-    setSongTime(0);
+    clockRef.current.seek(0);
     lastSentRef.current = null;
     const opening = schedulerRef.current?.seek(0);
+    const audio = audioRef.current;
+    if (audio) audio.currentTime = 0;
     if (opening) {
       setPromptDraft(opening.prompt);
-      void applyScheduledPrompt(opening.prompt);
+      void applyScheduledPrompt(opening.prompt, false);
     }
-    setRuntimeNote("Score reset to 0s.");
+    void audio?.play();
+    playingRef.current = Boolean(schedulerRef.current);
+    setPlaying(true);
+    setSongTime(0);
+    setRuntimeNote("Restarted from 0s — audio and score locked.");
   }
 
   function markPeakLanded() {
@@ -413,22 +474,48 @@ export function LiveStage() {
   }
 
   useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    clockRef.current.attachMedia(audio);
+    const onEnded = () => {
+      playingRef.current = false;
+      setPlaying(false);
+      setRuntimeNote("Song finished.");
+    };
+    const onPlay = () => setPlaying(true);
+    const onPause = () => {
+      if (!playingRef.current) setPlaying(false);
+    };
+    audio.addEventListener("ended", onEnded);
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onPause);
+    return () => {
+      audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onPause);
+    };
+  }, []);
+
+  useEffect(() => {
     let frame = 0;
     const loop = () => {
+      const t = clockRef.current.now();
+      setSongTime(t);
       if (playingRef.current && schedulerRef.current) {
-        const t = clockRef.current.now();
-        if (t >= durationSec) {
+        const end = durationSec;
+        if (t >= end) {
           clockRef.current.pause();
-          clockRef.current.seek(durationSec);
           playingRef.current = false;
           setPlaying(false);
-          setSongTime(durationSec);
           setRuntimeNote("Score finished.");
         } else {
           const tick = schedulerRef.current.tick(t);
-          setSongTime(t);
-          if (tick.shouldSend) void applyScheduledPrompt(tick.prompt);
-          else setPromptDraft(tick.prompt);
+          if (tick.shouldSend) {
+            const hardCut = tick.reason === "event";
+            void applyScheduledPrompt(tick.prompt, hardCut);
+          } else {
+            setPromptDraft(tick.prompt);
+          }
         }
       }
       frame = requestAnimationFrame(loop);
@@ -491,59 +578,9 @@ export function LiveStage() {
         <p className="text-sm text-muted">{note}</p>
       )}
 
-      <SongPanel onDirected={handleDirected} />
+      <audio ref={audioRef} preload="auto" className="hidden" />
 
-      <section className="rounded-lg border border-line bg-surface p-4 md:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-              Phase 7 · lookahead + peaks
-            </p>
-            <h2 className="mt-1 text-lg font-medium">Score playback</h2>
-            <p className="mt-1 text-sm text-muted">{runtimeNote}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={`${buttonClass} bg-accent text-accent-fg hover:opacity-90`}
-              onClick={togglePlayback}
-              disabled={!directed}
-            >
-              {playing ? "Pause score" : "Play score"}
-            </button>
-            <button
-              type="button"
-              className={`${buttonClass} border border-line hover:bg-surface-2`}
-              onClick={restartScore}
-              disabled={!directed}
-            >
-              Restart
-            </button>
-            <button
-              type="button"
-              className={`${buttonClass} border border-line hover:bg-surface-2`}
-              onClick={markPeakLanded}
-              disabled={!latency.pending}
-              title="Click when the visual peak hits the chorus"
-            >
-              Peak landed
-            </button>
-          </div>
-        </div>
-        <p className="mt-4 font-mono text-xs text-muted">
-          t={songTime.toFixed(2)}s / {durationSec}s · lookahead{" "}
-          {(latency.lookaheadMs / 1000).toFixed(1)}s
-          {directed
-            ? ` · next ${directed.score.events.find((e) => e.time > songTime + latency.lookaheadMs / 1000)?.time ?? "—"}s`
-            : ""}
-          {latency.p90Ms !== null
-            ? ` · p90 ${(latency.p90Ms / 1000).toFixed(2)}s`
-            : " · p90 —"}
-          {latency.ackMs !== null ? ` · ack ${latency.ackMs}ms` : ""}
-          {latency.sampleCount > 0 ? ` · n=${latency.sampleCount}` : ""}
-        </p>
-      </section>
-
+      {/* Video stage — the thing the user actually watches. */}
       <section className="grid gap-4 lg:grid-cols-2">
         <figure className="overflow-hidden rounded-lg border border-line bg-surface">
           <figcaption className="flex items-center justify-between border-b border-line px-4 py-2 font-mono text-xs uppercase tracking-wider text-muted">
@@ -557,6 +594,8 @@ export function LiveStage() {
           <div className="relative aspect-video bg-bg">
             <canvas
               ref={glassesCanvasRef}
+              width={1280}
+              height={720}
               className={`h-full w-full object-cover ${cameraSource === "glasses" ? "" : "hidden"}`}
             />
             <video
@@ -606,98 +645,159 @@ export function LiveStage() {
         </figure>
       </section>
 
-      <section className="grid gap-6 rounded-lg border border-line bg-surface p-4 md:grid-cols-[minmax(0,1fr)_240px] md:p-6">
-        <div className="flex flex-col gap-2">
-          <label htmlFor="x2-prompt" className="text-sm font-medium">
-            Continuity prompt
-          </label>
-          <textarea
-            id="x2-prompt"
-            value={promptDraft}
-            onChange={(e) => setPromptDraft(e.target.value)}
-            rows={7}
-            className="w-full resize-y rounded-md border border-line bg-bg px-3 py-2 font-mono text-sm leading-relaxed text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-          <div className="flex justify-between gap-3 text-xs">
-            <span className="text-muted">
-              Four layers: invariants, current scene, delta, target. Max{" "}
-              {X2_PROMPT_MAX_CHARS} characters.
+      {/* Primary control strip — camera + playback. Everything you need to make the demo happen. */}
+      <section className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-4 md:p-6">
+        {cameraSource === "off" ? (
+          <>
+            <button
+              type="button"
+              className={`${buttonClass} bg-accent text-accent-fg hover:opacity-90`}
+              onClick={() => void enableGlasses()}
+              disabled={busy !== null}
+            >
+              {busy === "glasses" ? "Connecting…" : "Enable glasses"}
+            </button>
+            <button
+              type="button"
+              className={`${buttonClass} bg-surface-2 hover:bg-line`}
+              onClick={() => void enableCamera()}
+              disabled={busy !== null}
+            >
+              {busy === "camera" ? "Requesting…" : "Use laptop camera"}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className={`${buttonClass} border border-line hover:bg-surface-2`}
+            onClick={() => void stopCamera()}
+            disabled={busy !== null}
+          >
+            Stop {cameraSource === "glasses" ? "glasses" : "camera"}
+          </button>
+        )}
+        <div className="h-6 w-px bg-line" />
+        <button
+          type="button"
+          className={`${buttonClass} bg-accent text-accent-fg hover:opacity-90`}
+          onClick={togglePlayback}
+          disabled={!activeSongId && !directed}
+        >
+          {playing ? "Pause" : "Play"}
+        </button>
+        <button
+          type="button"
+          className={`${buttonClass} border border-line hover:bg-surface-2`}
+          onClick={restartScore}
+          disabled={!activeSongId && !directed}
+        >
+          Restart
+        </button>
+        <button
+          type="button"
+          className={`${buttonClass} border border-line hover:bg-surface-2`}
+          onClick={markPeakLanded}
+          disabled={!latency.pending}
+          title="Click when the visual peak hits the chorus"
+        >
+          Peak landed
+        </button>
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted">
+          <span>{runtimeNote}</span>
+          <span>
+            t={songTime.toFixed(2)}s / {durationSec}s
+          </span>
+          <span>lookahead {(latency.lookaheadMs / 1000).toFixed(1)}s</span>
+          {directed && (
+            <span>
+              next{" "}
+              {directed.score.events.find(
+                (e) => e.time > songTime + latency.lookaheadMs / 1000,
+              )?.time ?? "—"}
+              s
             </span>
-            <span className={overLimit ? "text-danger" : "text-muted"}>
-              {promptDraft.trim().length} / {X2_PROMPT_MAX_CHARS}
-            </span>
-          </div>
+          )}
         </div>
+      </section>
 
-        <div className="flex flex-col gap-3">
-          <p className="text-sm font-medium">Session</p>
-          {cameraSource === "off" ? (
-            <>
-              <button
-                type="button"
-                className={`${buttonClass} w-full bg-surface-2 hover:bg-line`}
-                onClick={() => void enableCamera()}
-                disabled={busy !== null}
-              >
-                {busy === "camera" ? "Requesting…" : "Enable laptop camera"}
-              </button>
-              <button
-                type="button"
-                className={`${buttonClass} w-full bg-accent text-accent-fg hover:opacity-90`}
-                onClick={() => void enableGlasses()}
-                disabled={busy !== null}
-              >
-                {busy === "glasses" ? "Connecting…" : "Enable glasses"}
-              </button>
-            </>
-          ) : (
+      <SongPanel onDirected={handleDirected} onSongChange={handleSongChange} />
+
+      {/* Advanced — manual prompt + reset. Collapsed by default so it stops fighting the main flow. */}
+      <details className="rounded-lg border border-line bg-surface p-4 md:p-6">
+        <summary className="cursor-pointer text-sm font-medium">
+          Advanced · manual prompt + reset
+        </summary>
+        <div className="mt-4 grid gap-6 md:grid-cols-[minmax(0,1fr)_240px]">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="x2-prompt" className="text-sm font-medium">
+              Continuity prompt
+            </label>
+            <textarea
+              id="x2-prompt"
+              value={promptDraft}
+              onChange={(e) => setPromptDraft(e.target.value)}
+              rows={7}
+              className="w-full resize-y rounded-md border border-line bg-bg px-3 py-2 font-mono text-sm leading-relaxed text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            />
+            <div className="flex justify-between gap-3 text-xs">
+              <span className="text-muted">
+                Live playback overwrites this every event. Edit only when paused.
+              </span>
+              <span className={overLimit ? "text-danger" : "text-muted"}>
+                {promptDraft.trim().length} / {X2_PROMPT_MAX_CHARS}
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              className={`${buttonClass} w-full bg-accent text-accent-fg hover:opacity-90`}
+              onClick={() => void handleTransform()}
+              disabled={!ready || !published || busy !== null}
+            >
+              {busy === "prompt" ? "Sending…" : "Send prompt"}
+            </button>
             <button
               type="button"
               className={`${buttonClass} w-full border border-line hover:bg-surface-2`}
-              onClick={() => void stopCamera()}
-              disabled={busy !== null}
+              onClick={() => void handleReset()}
+              disabled={!ready || busy !== null}
             >
-              Stop {cameraSource === "glasses" ? "glasses" : "camera"}
+              Reset generation
             </button>
-          )}
-          <button
-            type="button"
-            className={`${buttonClass} w-full bg-accent text-accent-fg hover:opacity-90`}
-            onClick={() => void handleTransform()}
-            disabled={!ready || !published || busy !== null}
-          >
-            {busy === "prompt" ? "Sending…" : "Transform"}
-          </button>
-          <button
-            type="button"
-            className={`${buttonClass} w-full border border-line hover:bg-surface-2`}
-            onClick={() => void handleReset()}
-            disabled={!ready || busy !== null}
-          >
-            Reset generation
-          </button>
-          <dl className="mt-2 space-y-1 font-mono text-xs text-muted">
-            <div className="flex justify-between gap-2">
-              <dt>keep_backlog</dt>
-              <dd className="text-ink">false</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt>source</dt>
-              <dd className="text-ink">{published ? "live" : "none"}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt>last prompt</dt>
-              <dd className="max-w-[9rem] truncate text-ink">
-                {lastAccepted ? "accepted" : "—"}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt>lookahead</dt>
-              <dd className="text-ink">{(latency.lookaheadMs / 1000).toFixed(1)}s</dd>
-            </div>
-          </dl>
+            <dl className="mt-2 space-y-1 font-mono text-xs text-muted">
+              <div className="flex justify-between gap-2">
+                <dt>source</dt>
+                <dd className="text-ink">{published ? "live" : "none"}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt>last prompt</dt>
+                <dd className="max-w-[9rem] truncate text-ink">
+                  {lastAccepted ? "accepted" : "—"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt>p90 latency</dt>
+                <dd className="text-ink">
+                  {latency.p90Ms !== null
+                    ? `${(latency.p90Ms / 1000).toFixed(2)}s`
+                    : "—"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt>ack</dt>
+                <dd className="text-ink">
+                  {latency.ackMs !== null ? `${latency.ackMs}ms` : "—"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt>samples</dt>
+                <dd className="text-ink">{latency.sampleCount}</dd>
+              </div>
+            </dl>
+          </div>
         </div>
-      </section>
+      </details>
     </div>
   );
 }

@@ -21,4 +21,27 @@ describe("MusicClock", () => {
     now += 1000;
     expect(clock.now()).toBeCloseTo(13, 5);
   });
+
+  it("follows an attached audio element's currentTime", () => {
+    const media = {
+      currentTime: 4.2,
+      paused: false,
+      play: async () => {
+        media.paused = false;
+      },
+      pause: () => {
+        media.paused = true;
+      },
+    };
+    const clock = new MusicClock(() => 0);
+    clock.attachMedia(media);
+    expect(clock.now()).toBeCloseTo(4.2, 5);
+    expect(clock.isPlaying).toBe(true);
+    clock.pause();
+    expect(media.paused).toBe(true);
+    media.currentTime = 11;
+    expect(clock.now()).toBe(11);
+    clock.seek(0);
+    expect(media.currentTime).toBe(0);
+  });
 });

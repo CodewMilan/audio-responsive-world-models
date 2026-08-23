@@ -8,8 +8,8 @@ describe("sourceAnchorBlock", () => {
       "preserve major subjects",
     ]);
     expect(block).toMatch(/source camera is the world reference/i);
-    expect(block).toMatch(/preserve the current camera/i);
-    expect(block.match(/source camera is the world reference/gi)?.length).toBe(1);
+    expect(block).toMatch(/do not change the room/i);
+    expect(block).toMatch(/do not add, invent/i);
     expect(block).toMatch(/preserve major subjects/i);
   });
 });

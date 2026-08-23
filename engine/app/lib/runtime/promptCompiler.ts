@@ -20,21 +20,21 @@ function deltaSentence(state: VisualState): string {
     return "Hold the peak look; do not decay or invent a new scene.";
   }
   if (event?.type === "peak" && state.phase === "peak-prep") {
-    return "Commit to the peak: maximum luminous environmental detail, atmospheric color, reflective materials, and motion energy.";
+    return "Commit to the peak: maximum luminous color, reflective materials, and motion energy on the existing room and people only.";
   }
   if (event?.type === "peak") {
-    return "Increase luminous environmental detail, atmospheric color, reflective materials, and motion energy as the music reaches its peak.";
+    return "Increase luminous color, reflective materials, and motion energy on the existing scene as the music reaches its peak.";
   }
   if (event?.type === "energy-jump") {
-    return "Lift lighting and atmospheric color; keep subjects and composition stable.";
+    return "Lift lighting and atmospheric color; keep the room, dimensions, and people unchanged.";
   }
   if (event?.type === "energy-drop" || event?.type === "release") {
-    return "Ease luminous intensity and motion energy; do not snap back to an untransformed scene.";
+    return "Ease luminous intensity and motion energy; do not change the room or add anyone.";
   }
   if (event?.type === "section-transition") {
-    return "Evolve the current look into the next section without replacing the environment.";
+    return "Evolve the current look into the next section without changing the room or adding characters.";
   }
-  return "Continue the established visual style rather than replacing the scene.";
+  return "Continue restyling the same room and people. Do not invent a new location or cast.";
 }
 
 export function compilePrompt(state: VisualState): string {
@@ -45,7 +45,7 @@ export function compilePrompt(state: VisualState): string {
   const material = quantizeUnit(state.materialTransformation);
   const motion = quantizeUnit(state.motionEnergy);
 
-  const invariants = sourceAnchorBlock(state.persistentRules.slice(0, 4));
+  const invariants = sourceAnchorBlock();
 
   const current = [
     `Current look: ${state.style}; palette ${state.palette}.`,
@@ -55,7 +55,7 @@ export function compilePrompt(state: VisualState): string {
 
   const target = state.approaching
     ? `Target at ${state.approaching.time.toFixed(2)}s: ${state.approaching.type} at intensity ${state.approaching.targetIntensity.toFixed(2)}. ${intensityWord(state)}.`
-    : `Hold the current transformation. ${intensityWord(state)}. Same reality, increasingly transformed.`;
+    : `Hold the current transformation. ${intensityWord(state)}. Same room, same people, transformed look only.`;
 
   return clampPrompt([invariants, current, deltaSentence(state), target].join(" "));
 }

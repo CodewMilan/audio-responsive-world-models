@@ -37,7 +37,9 @@ describe("POST /api/director", () => {
 
   it("returns a sanitized Instant Crush score", async () => {
     const previous = process.env.ANTHROPIC_API_KEY;
+    const previousGemini = process.env.GEMINI_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.GEMINI_API_KEY;
     try {
       const res = await pollDirector("daft_punk_instant_crush_ending_loop");
       expect(res.status).toBe(200);
@@ -52,6 +54,7 @@ describe("POST /api/director", () => {
       expect(body.score.events.some((e) => "seedId" in e)).toBe(false);
     } finally {
       if (previous !== undefined) process.env.ANTHROPIC_API_KEY = previous;
+      if (previousGemini !== undefined) process.env.GEMINI_API_KEY = previousGemini;
     }
   });
 });

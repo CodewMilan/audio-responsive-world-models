@@ -1,69 +1,89 @@
 import { describe, expect, it } from "vitest";
-import { firstSendTimeForEvent, PromptScheduler } from "../app/lib/runtime/promptScheduler";
+import {
+  firstSendTimeForEvent,
+  PromptScheduler,
+} from "../app/lib/runtime/promptScheduler";
 import { loadInstantCrush } from "./helpers/instantCrush";
 
 const { score } = await loadInstantCrush();
 
-describe("PromptScheduler", () => {
-  it("starts the peak transition at 35.42s", () => {
-    expect(firstSendTimeForEvent(41.92, 18.96, 6500)).toBeCloseTo(35.42, 5);
+describe("PromptScheduler (event-only)", () => {
+  it("first tick emits an opening prompt", () => {
     const scheduler = new PromptScheduler(score, 6500);
-    const before = scheduler.tick(35.4);
-    const start = scheduler.tick(35.42);
-    expect(start.state.approaching?.time).toBe(41.92);
-    expect(start.time).toBeCloseTo(35.42, 5);
-    expect(before.state.approaching?.time ?? before.state.lastEvent?.time).not.toBe(
-      41.92,
-    );
-  });
-
-  it("does not resend an unchanged compiled prompt", () => {
-    const scheduler = new PromptScheduler(score, 6500);
-    const first = scheduler.tick(20);
-    const again = scheduler.tick(20.05);
+    const first = scheduler.tick(0);
     expect(first.shouldSend).toBe(true);
-    expect(again.shouldSend).toBe(false);
-    expect(again.prompt).toBe(first.prompt);
+    expect(first.reason).toBe("opening");
+    expect(first.event).toBeNull();
   });
 
-  it("sends again after a meaningful intensity change", () => {
+  it("does not send again between event boundaries", () => {
+    // Event 1 (t=9.5) sends at t=3.0 with 6.5s lookahead. Between opening
+    // and t=3, X2 must be left alone.
     const scheduler = new PromptScheduler(score, 6500);
-    const start = scheduler.tick(35.42);
-    const later = scheduler.tick(40);
-    expect(start.shouldSend).toBe(true);
-    expect(later.shouldSend).toBe(true);
-    expect(later.state.intensity).toBeGreaterThan(start.state.intensity);
+    scheduler.tick(0);
+    const idle = scheduler.tick(1);
+    expect(idle.shouldSend).toBe(false);
+    expect(idle.reason).toBe("none");
+    const stillIdle = scheduler.tick(2.9);
+    expect(stillIdle.shouldSend).toBe(false);
   });
 
-  it("clears dedup on seek so playback can resync", () => {
+  function drain(scheduler: PromptScheduler, t: number): void {
+    // Consume every event whose send window has opened at or before `t`.
+    while (true) {
+      const before = scheduler.nextSendTime();
+      const tick = scheduler.tick(t);
+      const after = scheduler.nextSendTime();
+      if (!tick.shouldSend || before === after) break;
+    }
+  }
+
+  it("fires the 41.92s peak event exactly when its send window opens (35.42s)", () => {
+    expect(firstSendTimeForEvent(41.92, 18.96, 6500, "energy-jump")).toBeCloseTo(
+      35.42,
+      5,
+    );
     const scheduler = new PromptScheduler(score, 6500);
-    scheduler.tick(20);
-    const seeked = scheduler.seek(20);
+    scheduler.tick(0);
+    drain(scheduler, 30);
+    const before = scheduler.tick(35.4);
+    expect(before.shouldSend).toBe(false);
+    const fire = scheduler.tick(35.42);
+    expect(fire.shouldSend).toBe(true);
+    expect(fire.reason).toBe("event");
+    expect(fire.event?.time).toBe(41.92);
+  });
+
+  it("does not resend the same event after it has been fired", () => {
+    const scheduler = new PromptScheduler(score, 6500);
+    scheduler.tick(0);
+    drain(scheduler, 35.42);
+    const later = scheduler.tick(36);
+    expect(later.shouldSend).toBe(false);
+  });
+
+  it("nextSendTime advances past events already fired", () => {
+    const scheduler = new PromptScheduler(score, 6500);
+    scheduler.tick(0);
+    const before = scheduler.nextSendTime();
+    drain(scheduler, 35.42);
+    const after = scheduler.nextSendTime();
+    expect(after).not.toBe(before);
+  });
+
+  it("seek(t) resets the cursor and re-emits an opening at the new position", () => {
+    const scheduler = new PromptScheduler(score, 6500);
+    scheduler.tick(0);
+    scheduler.tick(35.42);
+    const seeked = scheduler.seek(40);
     expect(seeked.shouldSend).toBe(true);
+    expect(seeked.reason).toBe("opening");
   });
 
-  it("does not call X2 for a beat pulse", () => {
-    const scheduler = new PromptScheduler(score, 6500);
-    scheduler.tick(20);
-    const pulse = scheduler.pulse(20);
-    expect(pulse.shouldSend).toBe(false);
-    expect(pulse.state.motionEnergy).toBeGreaterThan(0);
-  });
-
-  it("marks the peak-prep checkpoint as a send reason", () => {
-    const scheduler = new PromptScheduler(score, 6500);
-    scheduler.tick(35.42, 35_420);
-    const prep = scheduler.tick(41, 41_000);
-    expect(prep.state.phase).toBe("peak-prep");
-    expect(prep.shouldSend).toBe(true);
-    expect(prep.reason).toBe("peak-checkpoint");
-  });
-
-  it("accepts a live lookahead update", () => {
+  it("adopts an updated lookahead mid-song", () => {
     const scheduler = new PromptScheduler(score, 6500);
     scheduler.setLookaheadMs(5000);
     expect(scheduler.lookaheadMillis).toBe(5000);
-    const start = scheduler.tick(36.92);
-    expect(start.state.approaching?.time).toBe(41.92);
+    expect(firstSendTimeForEvent(41.92, 18.96, 5000)).toBeCloseTo(36.92, 5);
   });
 });

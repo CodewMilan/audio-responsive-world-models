@@ -18,7 +18,8 @@ describe("compilePrompt", () => {
   it("always includes continuity invariants", () => {
     const prompt = compilePrompt(visualStateAt(score, 20, 6500));
     expect(prompt).toMatch(/continuous live video/i);
-    expect(prompt).toMatch(/preserve the current camera/i);
+    expect(prompt).toMatch(/do not change the room/i);
+    expect(prompt).toMatch(/do not add, invent/i);
     expect(prompt).toMatch(/source camera is the world reference/i);
     expect(prompt).not.toMatch(/make it cyberpunk/i);
   });

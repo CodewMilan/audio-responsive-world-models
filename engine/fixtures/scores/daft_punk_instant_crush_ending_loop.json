@@ -5,10 +5,10 @@
     "worldBehavior": "reality gradually becomes fluid"
   },
   "persistentRules": [
-    "maintain overall scene identity",
-    "maintain camera movement",
-    "preserve major subjects",
-    "avoid abrupt scene replacement"
+    "do not change the room, architecture, layout, or spatial dimensions",
+    "do not add, invent, or replace people or characters",
+    "preserve existing identities, furniture, walls, and floor scale",
+    "transform lighting, color, and materials only — never replace the scene"
   ],
   "events": [
     {

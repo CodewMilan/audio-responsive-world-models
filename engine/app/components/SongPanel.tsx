@@ -10,10 +10,12 @@ function formatSongLabel(id: string): string {
 
 export function SongPanel({
   onDirected,
+  onSongChange,
 }: {
   onDirected?: (
     payload: { directed: DirectedScore; durationSec: number } | null,
   ) => void;
+  onSongChange?: (songId: string) => void;
 }) {
   const [songs, setSongs] = useState<SongListEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
@@ -23,7 +25,9 @@ export function SongPanel({
   const [directed, setDirected] = useState<DirectedScore | null>(null);
   const [directing, setDirecting] = useState(false);
   const onDirectedRef = useRef(onDirected);
+  const onSongChangeRef = useRef(onSongChange);
   onDirectedRef.current = onDirected;
+  onSongChangeRef.current = onSongChange;
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +42,8 @@ export function SongPanel({
         if (cancelled) return;
         const list = body.songs ?? [];
         setSongs(list);
-        setSelectedId(list[0]?.id ?? "");
+        const first = list[0]?.id ?? "";
+        setSelectedId(first);
         if (list.length === 0) {
           setError("No precomputed summaries in fixtures/summaries.");
         }
@@ -75,6 +80,7 @@ export function SongPanel({
           setSummary(body.summary ?? null);
           setDirected(null);
           onDirectedRef.current?.(null);
+          if (body.summary) onSongChangeRef.current?.(selectedId);
           setError(null);
         }
       } catch (e) {
@@ -99,21 +105,36 @@ export function SongPanel({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ songId: selectedId }),
       });
-      for (let i = 0; i < 40 && res.status === 202; i++) {
-        await new Promise((r) => setTimeout(r, 250));
+      for (let i = 0; i < 80 && res.status === 202; i++) {
+        await new Promise((r) => setTimeout(r, 500));
         res = await fetch("/api/director", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ songId: selectedId }),
         });
       }
-      const body = (await res.json()) as DirectedScore & { error?: string };
+      const body = (await res.json().catch(() => ({}))) as Partial<DirectedScore> & {
+        error?: string;
+        status?: string;
+      };
+      if (res.status === 202) {
+        throw new Error(
+          "Director still pending — the LLM is slow (Gemini may be rate-limited). Try Direct again.",
+        );
+      }
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setDirected(body);
+      if (!body?.score?.events || !Array.isArray(body.score.events)) {
+        throw new Error("Director returned no score events");
+      }
+      const directed = body as DirectedScore;
+      setDirected(directed);
       onDirectedRef.current?.(
         summary
-          ? { directed: body, durationSec: summary.durationSec }
-          : { directed: body, durationSec: body.score.events.at(-1)?.time ?? 0 },
+          ? { directed, durationSec: summary.durationSec }
+          : {
+              directed,
+              durationSec: directed.score.events.at(-1)?.time ?? 0,
+            },
       );
     } catch (e) {
       setDirected(null);
@@ -166,7 +187,7 @@ export function SongPanel({
             disabled={!selectedId || directing}
             className="inline-flex h-10 items-center justify-center rounded-md bg-accent px-3 text-sm font-medium text-accent-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {directing ? "Directing…" : "Direct song"}
+            {directing ? "Directing…" : "Direct & play"}
           </button>
         </div>
       </div>

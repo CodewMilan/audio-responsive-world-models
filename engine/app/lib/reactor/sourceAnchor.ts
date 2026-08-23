@@ -8,11 +8,11 @@
  */
 
 export const SOURCE_ANCHOR_INVARIANTS = [
-  "This is a continuous live video stream.",
-  "Preserve the current camera viewpoint and motion, major subjects, broad composition, and spatial relationships.",
-  "Maintain continuity with the previous generated state.",
-  "Do not abruptly replace the environment or invent a new scene.",
-  "The source camera is the world reference.",
+  "This is a continuous live video stream. The source camera is the world reference.",
+  "Do not change the room, architecture, layout, or spatial dimensions of the source scene.",
+  "Do not add, invent, duplicate, or replace people or characters. Only restyle who and what is already visible.",
+  "Preserve camera motion, identities, furniture, walls, floor scale, and composition.",
+  "Same reality, transformed look only — never a new location or a new cast.",
 ] as const;
 
 export function sourceAnchorBlock(extraRules: readonly string[] = []): string {

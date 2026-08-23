@@ -15,7 +15,9 @@ describe("buildPhase1ContinuityPrompt", () => {
     expect(prompt).toMatch(/preserve/i);
     expect(prompt).toMatch(/source camera is the world reference/i);
     expect(prompt).toMatch(/intensity is 0\.35/);
-    expect(prompt).toMatch(/same reality, increasingly transformed/i);
+    expect(prompt).toMatch(/same reality, transformed look only/i);
+    expect(prompt).toMatch(/do not add, invent, or replace people/i);
+    expect(prompt).toMatch(/do not change the room/i);
   });
 
   it("clamps intensity to 0..1", () => {

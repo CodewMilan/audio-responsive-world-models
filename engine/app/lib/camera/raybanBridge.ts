@@ -45,8 +45,8 @@ export function acquireGlassesCamera(
     } catch {
       return;
     }
-    const jpeg = new Uint8Array(payload);
-    void createImageBitmap(new Blob([jpeg.buffer], { type: "image/jpeg" }))
+    const jpeg = payload.slice();
+    void createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }))
       .then(paint)
       .catch(() => {
         // Bad JPEG — drop the frame.

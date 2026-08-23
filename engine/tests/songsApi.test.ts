@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GET as listSongs } from "../app/api/songs/route";
+import { GET as getAudio } from "../app/api/songs/[id]/audio/route";
 import { GET as getSummary } from "../app/api/songs/[id]/summary/route";
 
 describe("GET /api/songs", () => {
@@ -48,5 +49,24 @@ describe("GET /api/songs/:id/summary", () => {
     expect(res.status).toBe(404);
     const body = (await res.json()) as { error: string };
     expect(body.error).toMatch(/not found/i);
+  });
+});
+
+describe("GET /api/songs/:id/audio", () => {
+  it("serves the Instant Crush mp3", async () => {
+    const res = await getAudio(new Request("http://localhost/api/songs/x/audio"), {
+      params: Promise.resolve({ id: "daft_punk_instant_crush_ending_loop" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/audio\/mpeg/);
+    const buf = Buffer.from(await res.arrayBuffer());
+    expect(buf.byteLength).toBeGreaterThan(1000);
+  });
+
+  it("404s a missing mp3", async () => {
+    const res = await getAudio(new Request("http://localhost/api/songs/x/audio"), {
+      params: Promise.resolve({ id: "not_a_real_song" }),
+    });
+    expect(res.status).toBe(404);
   });
 });

@@ -22,7 +22,7 @@ export class ReactorTokenError extends Error {
 }
 
 export async function mintReactorToken(): Promise<ReactorTokenResult> {
-  const apiKey = process.env.REACTOR_API_KEY;
+  const apiKey = process.env.REACTOR_API_KEY?.trim();
   if (!apiKey) {
     throw new ReactorTokenError(
       "REACTOR_API_KEY is not set on the server",
@@ -40,9 +40,10 @@ export async function mintReactorToken(): Promise<ReactorTokenResult> {
   });
 
   if (!res.ok) {
+    const detail = await res.text().catch(() => "");
     throw new ReactorTokenError(
-      `Reactor /tokens returned ${res.status}`,
-      502,
+      `Reactor /tokens returned ${res.status}${detail ? `: ${detail.slice(0, 180)}` : ""}`,
+      res.status === 401 || res.status === 403 ? res.status : 502,
     );
   }
 
