@@ -46,12 +46,15 @@ describe("POST /api/director", () => {
       const body = (await res.json()) as {
         songId: string;
         source: string;
-        score: { events: Array<{ time: number; type: string }> };
+        score: { events: Array<{ time: number; type: string; seedId?: string }> };
       };
       expect(body.songId).toBe("daft_punk_instant_crush_ending_loop");
       expect(body.source).toBe("fixture");
       expect(body.score.events.map((e) => e.time)).toEqual([0, 9.5, 18.96, 41.92]);
-      expect(body.score.events.some((e) => "seedId" in e)).toBe(false);
+      // The real seed catalog is loaded, so every event carries a seed.
+      expect(body.score.events.every((e) => typeof e.seedId === "string")).toBe(
+        true,
+      );
     } finally {
       if (previous !== undefined) process.env.ANTHROPIC_API_KEY = previous;
       if (previousGemini !== undefined) process.env.GEMINI_API_KEY = previousGemini;

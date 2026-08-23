@@ -1,3 +1,4 @@
+import { NO_HUMANS_INLINE, withNoHumans } from "../reactor/noHumans";
 import { sourceAnchorBlock } from "../reactor/sourceAnchor";
 import { X2_PROMPT_MAX_CHARS, clampPrompt } from "../reactor/x2Policy";
 import { quantizeUnit, type VisualState } from "./visualState";
@@ -20,21 +21,34 @@ function deltaSentence(state: VisualState): string {
     return "Hold the peak look; do not decay or invent a new scene.";
   }
   if (event?.type === "peak" && state.phase === "peak-prep") {
-    return "Commit to the peak: maximum luminous color, reflective materials, and motion energy on the existing room and people only.";
+    return "Commit to the peak: maximum luminous color, reflective materials, and motion energy on the existing empty room only.";
   }
   if (event?.type === "peak") {
-    return "Increase luminous color, reflective materials, and motion energy on the existing scene as the music reaches its peak.";
+    return "Increase luminous color, reflective materials, and motion energy on the existing empty scene as the music reaches its peak.";
   }
   if (event?.type === "energy-jump") {
-    return "Lift lighting and atmospheric color; keep the room, dimensions, and people unchanged.";
+    return "Lift lighting and atmospheric color; keep the room and its dimensions unchanged.";
   }
   if (event?.type === "energy-drop" || event?.type === "release") {
-    return "Ease luminous intensity and motion energy; do not change the room or add anyone.";
+    return "Ease luminous intensity and motion energy; do not change the room.";
   }
   if (event?.type === "section-transition") {
-    return "Evolve the current look into the next section without changing the room or adding characters.";
+    return "Evolve the current look into the next section without changing the room.";
   }
-  return "Continue restyling the same room and people. Do not invent a new location or cast.";
+  return "Continue restyling the same empty room. Do not invent a new location.";
+}
+
+/**
+ * How hard the seed image is allowed to push. X2 has no image_strength
+ * knob, so the blend is steered in language: cuts read as a decisive
+ * re-skin, morphs as a gentle drift, and the live geometry always wins.
+ */
+function seedSentence(state: VisualState): string {
+  if (!state.seedId) return "";
+  if (state.transition === "cut") {
+    return "Adopt the reference image's palette, light quality, and material feel decisively, but keep the real room's geometry, surfaces, and layout exactly as the camera shows them.";
+  }
+  return "Let the reference image's palette and light continue to tint the real room subtly; geometry and layout stay exactly as the camera shows them.";
 }
 
 export function compilePrompt(state: VisualState): string {
@@ -55,9 +69,20 @@ export function compilePrompt(state: VisualState): string {
 
   const target = state.approaching
     ? `Target at ${state.approaching.time.toFixed(2)}s: ${state.approaching.type} at intensity ${state.approaching.targetIntensity.toFixed(2)}. ${intensityWord(state)}.`
-    : `Hold the current transformation. ${intensityWord(state)}. Same room, same people, transformed look only.`;
+    : `Hold the current transformation. ${intensityWord(state)}. Same empty room, transformed look only.`;
 
-  return clampPrompt([invariants, current, deltaSentence(state), target].join(" "));
+  const body = [
+    invariants,
+    current,
+    seedSentence(state),
+    deltaSentence(state),
+    NO_HUMANS_INLINE,
+    target,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return clampPrompt(withNoHumans(body));
 }
 
 export function assertCompiledPrompt(prompt: string): string {

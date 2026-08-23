@@ -1,18 +1,17 @@
 /**
  * Prompt-level source anchoring.
  *
- * X2's `set_reference_image` is a character/style swap and restarts the
- * stream (`generation_stopped` reason `reference_image_changed`). That
- * fights a live music-sync take. The camera is the world reference;
- * every compiled prompt restates these invariants instead.
+ * The live camera is the world reference. A seed image may additionally
+ * condition the render (see `setReferenceImage` in LiveStage), but the
+ * seed only supplies palette, light, and material feel — the geometry of
+ * the real room always wins. Every compiled prompt restates that, plus
+ * the absolute no-human rule.
  */
 
 export const SOURCE_ANCHOR_INVARIANTS = [
-  "This is a continuous live video stream. The source camera is the world reference.",
-  "Do not change the room, architecture, layout, or spatial dimensions of the source scene.",
-  "Do not add, invent, duplicate, or replace people or characters. Only restyle who and what is already visible.",
-  "Preserve camera motion, identities, furniture, walls, floor scale, and composition.",
-  "Same reality, transformed look only — never a new location or a new cast.",
+  "Live camera stream is the world reference.",
+  "Keep the room's geometry, layout, furniture, walls, and floor scale exactly as shown.",
+  "A reference image supplies palette, light, and material feel only — never a new location or new objects.",
 ] as const;
 
 export function sourceAnchorBlock(extraRules: readonly string[] = []): string {

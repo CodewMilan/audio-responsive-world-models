@@ -69,6 +69,8 @@ describe("sanitizeScore", () => {
         time: 18.96,
         type: "section-transition",
         targetIntensity: 0.5,
+        seedId: undefined,
+        transition: "morph",
         atmosphere: undefined,
         environment: undefined,
         lighting: undefined,
@@ -76,5 +78,22 @@ describe("sanitizeScore", () => {
         motionEnergy: undefined,
       },
     ]);
+  });
+
+  it("defaults impacts to a cut and everything else to a morph", () => {
+    const score = sanitizeScore(
+      {
+        events: [
+          { time: 9.5, type: "energy-jump", targetIntensity: 0.6 },
+          { time: 18.96, type: "section-transition", targetIntensity: 0.5 },
+          { time: 41.92, type: "peak", targetIntensity: 1 },
+        ],
+      },
+      summary,
+    );
+    const byTime = new Map(score.events.map((e) => [e.time, e.transition]));
+    expect(byTime.get(9.5)).toBe("cut");
+    expect(byTime.get(18.96)).toBe("morph");
+    expect(byTime.get(41.92)).toBe("cut");
   });
 });

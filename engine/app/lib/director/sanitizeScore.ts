@@ -1,10 +1,13 @@
 import type { MusicalSummary } from "../music/types";
+import { resolveSeedId, type SeedEntry } from "../seeds/types";
 import {
   DirectorError,
   REQUIRED_PERSISTENT_RULES,
   SCORE_EVENT_TYPES,
   type ScoreEvent,
   type ScoreEventType,
+  type ScoreTransition,
+  type SeedRef,
   type TransformationScore,
   type VisualIdentity,
 } from "./types";
@@ -37,6 +40,14 @@ function parseType(raw: unknown): ScoreEventType | null {
     (SCORE_EVENT_TYPES as readonly string[]).includes(raw)
     ? (raw as ScoreEventType)
     : null;
+}
+
+/** Impacts default to a hard cut; everything else morphs. */
+function parseTransition(raw: unknown, type: ScoreEventType): ScoreTransition {
+  if (raw === "cut" || raw === "morph") return raw;
+  return type === "peak" || type === "energy-jump" || type === "energy-drop"
+    ? "cut"
+    : "morph";
 }
 
 function parseIdentity(raw: unknown): VisualIdentity {
@@ -85,6 +96,7 @@ function snapToAnchor(time: number, anchors: number[]): number | null {
 export function sanitizeScore(
   raw: unknown,
   summary: MusicalSummary,
+  catalog: SeedEntry[] = [],
 ): TransformationScore {
   if (!raw || typeof raw !== "object") {
     throw new DirectorError("Director output is not a JSON object");
@@ -108,6 +120,8 @@ export function sanitizeScore(
       time: snapped,
       type,
       targetIntensity: clamp01(Number(event.targetIntensity)),
+      seedId: typeof event.seedId === "string" ? event.seedId : undefined,
+      transition: parseTransition(event.transition, type),
       environment: optionalUnit(event.environment),
       lighting: optionalUnit(event.lighting),
       atmosphere: optionalUnit(event.atmosphere),
@@ -131,14 +145,57 @@ export function sanitizeScore(
       time: opening,
       type: "section-transition",
       targetIntensity: clamp01(summary.sections[0]?.energyMean ?? 0.25),
+      seedId: spaced[0]?.seedId,
+      transition: "cut",
     });
   } else {
-    spaced[0] = { ...spaced[0]!, time: opening };
+    spaced[0] = { ...spaced[0]!, time: opening, transition: "cut" };
+  }
+
+  // Repair every seedId against the catalog, carrying the previous seed
+  // forward so an unresolvable id becomes continuity, not a random jump.
+  let previousSeedId: string | null = null;
+  for (let i = 0; i < spaced.length; i++) {
+    const resolved = resolveSeedId(spaced[i]!.seedId, catalog, previousSeedId);
+    if (resolved === null) {
+      delete spaced[i]!.seedId;
+      continue;
+    }
+    spaced[i] = { ...spaced[i]!, seedId: resolved };
+    previousSeedId = resolved;
+  }
+
+  // A "cut" that does not actually change the seed is really a morph.
+  // Only meaningful when seeds exist at all — without a catalog the
+  // transition keeps its semantic value from the event type.
+  for (let i = 1; i < spaced.length; i++) {
+    const seed = spaced[i]!.seedId;
+    if (
+      seed !== undefined &&
+      spaced[i]!.transition === "cut" &&
+      seed === spaced[i - 1]!.seedId
+    ) {
+      spaced[i] = { ...spaced[i]!, transition: "morph" };
+    }
+  }
+
+  const seeds: SeedRef[] = [];
+  for (const event of spaced) {
+    if (!event.seedId || seeds.some((s) => s.id === event.seedId)) continue;
+    const entry = catalog.find((s) => s.id === event.seedId);
+    if (!entry) continue;
+    seeds.push({
+      id: entry.id,
+      category: entry.category,
+      oneLiner: entry.oneLiner,
+      imageUrl: `/api/seeds/image?id=${encodeURIComponent(entry.id)}`,
+    });
   }
 
   return {
     visualIdentity: parseIdentity(obj.visualIdentity),
     persistentRules: mergeRules(obj.persistentRules),
     events: spaced,
+    seeds,
   };
 }

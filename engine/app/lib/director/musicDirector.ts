@@ -1,4 +1,5 @@
 import type { MusicalSummary } from "../music/types";
+import type { SeedEntry } from "../seeds/types";
 import {
   assertDirectorPromptSafe,
   buildDirectorSystemPrompt,
@@ -94,10 +95,11 @@ export async function completeWithGemini(
 
 export async function directSong(
   summary: MusicalSummary,
-  opts: { complete?: CompleteJson } = {},
+  opts: { complete?: CompleteJson; seeds?: SeedEntry[] } = {},
 ): Promise<DirectedScore> {
-  const system = buildDirectorSystemPrompt();
-  const user = buildDirectorUserMessage(summary);
+  const seeds = opts.seeds ?? [];
+  const system = buildDirectorSystemPrompt(seeds);
+  const user = buildDirectorUserMessage(summary, seeds);
   assertDirectorPromptSafe(system, user);
 
   if (opts.complete) {
@@ -105,7 +107,7 @@ export async function directSong(
     const parsed = extractJsonObject(stripReasoning(raw));
     return {
       songId: summary.songId,
-      score: sanitizeScore(parsed, summary),
+      score: sanitizeScore(parsed, summary, seeds),
       source: "llm",
       model: "injected",
     };
@@ -116,9 +118,9 @@ export async function directSong(
     const parsed = extractJsonObject(stripReasoning(raw));
     return {
       songId: summary.songId,
-      score: sanitizeScore(parsed, summary),
+      score: sanitizeScore(parsed, summary, seeds),
       source: "llm",
-      model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+      model: process.env.GEMINI_MODEL ?? "gemini-3.6-flash",
     };
   }
 
@@ -127,7 +129,7 @@ export async function directSong(
     const parsed = extractJsonObject(stripReasoning(raw));
     return {
       songId: summary.songId,
-      score: sanitizeScore(parsed, summary),
+      score: sanitizeScore(parsed, summary, seeds),
       source: "llm",
       model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-5",
     };
@@ -142,7 +144,7 @@ export async function directSong(
   }
   return {
     songId: summary.songId,
-    score: sanitizeScore(fixture, summary),
+    score: sanitizeScore(fixture, summary, seeds),
     source: "fixture",
     model: "fixture",
   };

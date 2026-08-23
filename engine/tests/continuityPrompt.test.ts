@@ -11,13 +11,16 @@ describe("buildPhase1ContinuityPrompt", () => {
 
   it("includes all four conceptual layers", () => {
     const prompt = buildPhase1ContinuityPrompt(0.35);
-    expect(prompt).toMatch(/continuous live video/i);
-    expect(prompt).toMatch(/preserve/i);
-    expect(prompt).toMatch(/source camera is the world reference/i);
+    expect(prompt).toMatch(/live camera stream is the world reference/i);
+    expect(prompt).toMatch(/geometry, layout, furniture, walls, and floor scale/i);
     expect(prompt).toMatch(/intensity is 0\.35/);
-    expect(prompt).toMatch(/same reality, transformed look only/i);
-    expect(prompt).toMatch(/do not add, invent, or replace people/i);
-    expect(prompt).toMatch(/do not change the room/i);
+    expect(prompt).toMatch(/same empty reality, transformed look only/i);
+  });
+
+  it("always carries the zero-humans rule", () => {
+    const prompt = buildPhase1ContinuityPrompt(0.35);
+    expect(prompt).toMatch(/ZERO HUMANS/);
+    expect(prompt).toMatch(/erase them/i);
   });
 
   it("clamps intensity to 0..1", () => {

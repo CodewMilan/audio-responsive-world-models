@@ -1,4 +1,8 @@
-import type { ScoreEvent, TransformationScore } from "../director/types";
+import type {
+  ScoreEvent,
+  ScoreTransition,
+  TransformationScore,
+} from "../director/types";
 import { clamp01, easeOutPeak, lerp, peakEase, smoothstep } from "./easing";
 
 export const DEFAULT_LOOKAHEAD_MS = 6500;
@@ -27,6 +31,11 @@ export type VisualState = {
   lastEvent: ScoreEvent | null;
   phase: VisualPhase;
   rampProgress: number;
+  /** Seed currently conditioning the render (the event in force, not the
+   *  one being approached — the seed swaps at the boundary, not during
+   *  the ramp). */
+  seedId: string | null;
+  transition: ScoreTransition;
 };
 
 export function quantizeUnit(value: number, quantum = INTENSITY_QUANTUM): number {
@@ -43,7 +52,15 @@ function toPartialState(
   event: ScoreEvent,
   identity: TransformationScore["visualIdentity"],
   rules: string[],
-): Omit<VisualState, "approaching" | "lastEvent" | "phase" | "rampProgress"> {
+): Omit<
+  VisualState,
+  | "approaching"
+  | "lastEvent"
+  | "phase"
+  | "rampProgress"
+  | "seedId"
+  | "transition"
+> {
   const intensity = clamp01(event.targetIntensity);
   return {
     style: identity.style,
@@ -125,6 +142,8 @@ export function visualStateAt(
       lastEvent: null,
       phase: "hold",
       rampProgress: 1,
+      seedId: null,
+      transition: "morph",
     };
   }
 
@@ -168,6 +187,12 @@ export function visualStateAt(
     lastEvent: progress >= 1 ? to : from,
     phase: phaseFor(to, from, linear, approaching),
     rampProgress: linear,
+    // The reference image is swapped at the same moment the prompt is
+    // sent — one lookahead ahead of the event — so that both land on the
+    // beat together. The state therefore describes the event being
+    // approached, not the one we are leaving.
+    seedId: (approaching ?? to).seedId ?? from.seedId ?? null,
+    transition: (approaching ?? to).transition ?? "morph",
   };
 }
 

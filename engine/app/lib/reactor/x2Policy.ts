@@ -20,6 +20,23 @@ export function clampPrompt(prompt: string): string {
   return trimmed.slice(0, X2_PROMPT_MAX_CHARS).trimEnd();
 }
 
+/**
+ * Clamp `body` so that `tail` always survives intact.
+ *
+ * A plain end-truncation would silently drop whatever sits last in the
+ * prompt. The no-human rule is non-negotiable, so it is appended after
+ * the body has been cut to fit around it.
+ */
+export function clampWithMandatoryTail(body: string, tail: string): string {
+  const cleanTail = tail.trim();
+  const budget = X2_PROMPT_MAX_CHARS - cleanTail.length - 1;
+  if (budget <= 0) return cleanTail.slice(0, X2_PROMPT_MAX_CHARS);
+  const cleanBody = body.trim();
+  const fitted =
+    cleanBody.length <= budget ? cleanBody : cleanBody.slice(0, budget).trimEnd();
+  return `${fitted} ${cleanTail}`.trim();
+}
+
 export function shouldSendPrompt(
   current: string | null,
   next: string,

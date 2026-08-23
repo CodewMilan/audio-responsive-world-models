@@ -3,6 +3,7 @@ import { directSong } from "../../lib/director/musicDirector";
 import { DirectorError, type DirectedScore } from "../../lib/director/types";
 import { getSummary } from "../../lib/music/summaryStore";
 import { SummaryError } from "../../lib/music/types";
+import { loadSeedCatalog } from "../../lib/seeds/seedCatalog";
 
 /**
  * POST /api/director  { songId }
@@ -70,8 +71,11 @@ export async function POST(request: Request) {
 }
 
 async function runDirector(songId: string): Promise<DirectedScore> {
-  const summary = await getSummary(songId);
-  return directSong(summary);
+  const [summary, seeds] = await Promise.all([
+    getSummary(songId),
+    loadSeedCatalog(),
+  ]);
+  return directSong(summary, { seeds });
 }
 
 /** Test helper — clears the in-memory job cache. */

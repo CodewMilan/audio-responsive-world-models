@@ -9,7 +9,7 @@ import {
   useX2PromptAccepted,
   X2MainVideoView,
 } from "@reactor-models/x2";
-import type { DirectedScore } from "../lib/director/types";
+import type { DirectedScore, SeedRef } from "../lib/director/types";
 import type { CameraStats } from "../lib/camera/frameIngest";
 import { acquireGlassesCamera } from "../lib/camera/raybanBridge";
 import { acquireLaptopCamera, type CameraHandle } from "../lib/reactor/camera";
@@ -56,6 +56,8 @@ export function LiveStage() {
     unpublish,
     setPrompt,
     setKeepBacklog,
+    setReferenceImage,
+    uploadFile,
     reset,
   } = useX2();
 
@@ -80,6 +82,7 @@ export function LiveStage() {
   const [songTime, setSongTime] = useState(0);
   const [runtimeNote, setRuntimeNote] = useState("Select a song — audio plays, then Direct to sync X2.");
   const [activeSongId, setActiveSongId] = useState<string>("");
+  const [activeSeed, setActiveSeed] = useState<string | null>(null);
   const [latency, setLatency] = useState<LatencySnapshot>(() =>
     new LatencyTelemetry().snapshot(),
   );
@@ -93,16 +96,23 @@ export function LiveStage() {
   const setKeepBacklogRef = useRef(setKeepBacklog);
   const setPromptRef = useRef(setPrompt);
   const resetRef = useRef(reset);
+  const setReferenceImageRef = useRef(setReferenceImage);
+  const uploadFileRef = useRef(uploadFile);
   const clockRef = useRef(new MusicClock());
   const schedulerRef = useRef<PromptScheduler | null>(null);
   const telemetryRef = useRef(new LatencyTelemetry());
   const playingRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const sendingRef = useRef(false);
+  /** seedId → Reactor FileRef, uploaded once per session. */
+  const seedRefsRef = useRef(new Map<string, unknown>());
+  const activeSeedRef = useRef<string | null>(null);
   publishRef.current = publish;
   setKeepBacklogRef.current = setKeepBacklog;
   setPromptRef.current = setPrompt;
   resetRef.current = reset;
+  setReferenceImageRef.current = setReferenceImage;
+  uploadFileRef.current = uploadFile;
 
   const ready = status === "ready";
   const readyRef = useRef(ready);
@@ -149,6 +159,10 @@ export function LiveStage() {
     if (status !== "ready") {
       backlogArmedRef.current = false;
       setPublished(false);
+      // FileRefs are session-scoped; a new session must re-upload.
+      seedRefsRef.current.clear();
+      activeSeedRef.current = null;
+      setActiveSeed(null);
     }
   }, [status]);
 
@@ -363,6 +377,11 @@ export function LiveStage() {
     schedulerRef.current = new PromptScheduler(payload.directed.score, lookaheadMs);
     lastSentRef.current = null;
 
+    const seeds = payload.directed.score.seeds ?? [];
+    if (seeds.length > 0 && readyRef.current) {
+      void preloadSeeds(seeds);
+    }
+
     const audio = audioRef.current;
     if (audio) {
       clockRef.current.attachMedia(audio);
@@ -390,25 +409,80 @@ export function LiveStage() {
   }
 
   /**
-   * Send a scheduled prompt to X2.
-   * `hardCut=true` (event boundary) → reset() first so accumulated latent
-   * context is cleared and X2 can't drift into hallucination on the beat.
+   * Upload every distinct seed for a score so mid-song swaps never wait
+   * on a network round trip. Safe to call repeatedly; already-uploaded
+   * seeds are skipped.
    */
-  async function applyScheduledPrompt(prompt: string, hardCut: boolean) {
+  async function preloadSeeds(seeds: SeedRef[]) {
+    for (const seed of seeds) {
+      if (seedRefsRef.current.has(seed.id)) continue;
+      try {
+        const res = await fetch(seed.imageUrl);
+        if (!res.ok) throw new Error(`seed ${seed.id}: HTTP ${res.status}`);
+        const blob = await res.blob();
+        const ref = await uploadFileRef.current(blob, { name: seed.id });
+        seedRefsRef.current.set(seed.id, ref);
+      } catch (e) {
+        console.warn("[seeds] preload failed", seed.id, e);
+      }
+    }
+  }
+
+  /** Swap X2's conditioning image. Returns true if the seed changed. */
+  async function applySeed(seedId: string | null): Promise<boolean> {
+    if (!seedId || seedId === activeSeedRef.current) return false;
+    let ref = seedRefsRef.current.get(seedId);
+    if (!ref) {
+      await preloadSeeds([
+        {
+          id: seedId,
+          category: "",
+          oneLiner: "",
+          imageUrl: `/api/seeds/image?id=${encodeURIComponent(seedId)}`,
+        },
+      ]);
+      ref = seedRefsRef.current.get(seedId);
+    }
+    if (!ref) return false;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await setReferenceImageRef.current({ reference_image: ref as any });
+    activeSeedRef.current = seedId;
+    setActiveSeed(seedId);
+    return true;
+  }
+
+  /**
+   * Send a scheduled prompt to X2.
+   *
+   * At an event boundary the generation is deliberately broken so latent
+   * context cannot compound into hallucination:
+   *  - seed changed → setReferenceImage is itself the hard cut
+   *  - cut with no seed change → explicit reset()
+   *  - morph → prompt only, so the look drifts instead of snapping
+   */
+  async function applyScheduledPrompt(
+    prompt: string,
+    opts: { hardCut: boolean; seedId?: string | null; transition?: string },
+  ) {
     if (!readyRef.current || !publishedRef.current) {
       setPromptDraft(prompt);
       return;
     }
     if (sendingRef.current) return;
-    if (!shouldSendPrompt(lastSentRef.current, prompt)) return;
+    const seedChanging = Boolean(
+      opts.seedId && opts.seedId !== activeSeedRef.current,
+    );
+    if (!seedChanging && !shouldSendPrompt(lastSentRef.current, prompt)) return;
+
     sendingRef.current = true;
     setPromptDraft(prompt);
     try {
-      if (hardCut) {
+      const swapped = opts.hardCut ? await applySeed(opts.seedId ?? null) : false;
+      if (opts.hardCut && !swapped && opts.transition === "cut") {
         try {
           await resetRef.current();
         } catch {
-          // Reset can fail if generation is between blocks; safe to skip.
+          // Reset can fail between blocks; the new prompt still lands.
         }
       }
       telemetryRef.current.markPromptSent();
@@ -453,7 +527,11 @@ export function LiveStage() {
     if (audio) audio.currentTime = 0;
     if (opening) {
       setPromptDraft(opening.prompt);
-      void applyScheduledPrompt(opening.prompt, false);
+      void applyScheduledPrompt(opening.prompt, {
+        hardCut: true,
+        seedId: opening.state.seedId,
+        transition: "cut",
+      });
     }
     void audio?.play();
     playingRef.current = Boolean(schedulerRef.current);
@@ -511,8 +589,11 @@ export function LiveStage() {
         } else {
           const tick = schedulerRef.current.tick(t);
           if (tick.shouldSend) {
-            const hardCut = tick.reason === "event";
-            void applyScheduledPrompt(tick.prompt, hardCut);
+            void applyScheduledPrompt(tick.prompt, {
+              hardCut: tick.reason === "event",
+              seedId: tick.event?.seedId ?? tick.state.seedId,
+              transition: tick.event?.transition ?? tick.state.transition,
+            });
           } else {
             setPromptDraft(tick.prompt);
           }
@@ -708,6 +789,7 @@ export function LiveStage() {
             t={songTime.toFixed(2)}s / {durationSec}s
           </span>
           <span>lookahead {(latency.lookaheadMs / 1000).toFixed(1)}s</span>
+          {activeSeed && <span>seed {activeSeed}</span>}
           {directed && (
             <span>
               next{" "}
